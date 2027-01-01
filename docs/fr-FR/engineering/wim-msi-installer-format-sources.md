@@ -13,13 +13,23 @@ Cette page décrit les références techniques, les restrictions de licence et l
 - Implémentation de référence : `ebiggers/wimlib`, commit `cd5e231c348c255ae5088873b5a66ee0eb96fa07`.
 - Le projet propose la licence GPLv3+ et, sous conditions, la licence LGPL-2.1+ pour sa bibliothèque. Le choix de LGPL suppose notamment que des dépendances tierces telles que `libntfs-3g` n’imposent pas les conditions GPL.
 
-WIM et SWM sans compression, XPRESS/LZX par blocs de 32 Kio ou LZMS et ESD avec un seul groupe solide LZMS. Le nom, l’architecture et la version peuvent être affichés. L’application de bureau affiche les images puis charge les dossiers de celle que vous choisissez. La recherche à la racine et la vérification utilisent un index paginé limité à un million d’entrées. Les grands index nécessitent un espace temporaire privé.
+WIM et SWM sans compression, XPRESS/LZX par blocs de 32 Kio ou LZMS et ESD avec un seul groupe solide LZMS. Le nom, l’architecture et la version peuvent être affichés. L’application de bureau affiche les images puis charge les dossiers de celle que vous choisissez. La recherche à la racine et la vérification utilisent un index paginé limité à 8 388 608 entrées. Les grands index nécessitent un espace temporaire privé.
 
 **VHD, VHDX, GHO**
 
-VHD/VHDX fixes, dynamiques et différentiels avec FAT, exFAT, NTFS (LZNT1) ou ext4 à extents démonté proprement. Flux de secteurs GHO/GHS expérimentaux. Lecture des fichiers FAT et NTFS d’une partition Ghost 11.5.1 sans compression ou avec compression rapide ou élevée, y compris les volumes GHS.
+VHD/VHDX fixes, dynamiques et différentiels avec FAT, exFAT, NTFS (LZNT1) ou ext4 à extents démonté proprement. Flux de secteurs GHO/GHS expérimentaux. Lecture des fichiers FAT et NTFS d’une ou plusieurs partitions Ghost 11.5.1 sans compression ou avec compression rapide ou élevée, y compris les volumes GHS.
 
-Ouvrez `disk.gho` à côté de `disk001.ghs` ou `disk0001.ghs`. Le chiffrement et les autres structures Ghost ne sont pas pris en charge. Les noms courts FAT utilisent GBK puis CP437 en cas d’échec. La colonne des attributs indique les détails de l’image. Utilisez `disk.parent.vhdx` ou indiquez dans `XDZIP_VHD_PARENT` le nom du fichier parent du même dossier. Sinon, XDZip cherche un identifiant unique parmi 32 fichiers au maximum dans ce dossier. Même règle pour VHD, avec huit niveaux au maximum. La relecture du journal en mémoire ne peut pas agrandir le disque.
+Ouvrez `disk.gho` à côté de `disk001.ghs` ou `disk0001.ghs`. Les noms courts FAT utilisent GBK puis CP437 en cas d’échec. La colonne des attributs indique les détails de l’image. Utilisez `disk.parent.vhdx` ou indiquez dans `XDZIP_VHD_PARENT` le nom du fichier parent du même dossier. Sinon, XDZip cherche un identifiant unique parmi 1024 fichiers au maximum dans ce dossier. Même règle pour VHD, avec 1024 niveaux au maximum. La relecture du journal VHDX peut étendre uniquement la vue en mémoire.
+
+Pour une image protégée par mot de passe, utilisez le script facultatif avec votre copie sous licence de Ghost pour DOS et une disquette de démarrage FreeDOS 1.3. Saisissez le mot de passe à l’invite et ouvrez le nouveau VHD non chiffré dans XDZip. Le déchiffrement direct est indisponible.
+
+Linux / WSL2, Python 3.10+, QEMU x86, mtools, dosfstools. Ghost 11.5.1 DOS, FreeDOS 1.3.
+
+```sh
+python3 scripts/import-ghost.py disk.gho new.vhd --size-mib 4096 --protected --boot boot.img --ghost GHOST.EXE
+```
+
+Indiquez la capacité du disque ou de la partition en Mio avec `--size-mib`. Pour la deuxième partition au format NTFS, ajoutez `--partition 2 --partition-type ntfs`. Ajoutez les volumes dans l’ordre avec `--span`. Chaque fichier source doit faire moins de 4 Gio. Prévoyez un espace temporaire privé et un dossier de sortie fiable acceptant les liens physiques.
 
 Pour VHD, VHDX et Ghost, l’index accepte 250 000 entrées et lit au plus 512 Mio de métadonnées. La table principale NTFS est lue par pages jusqu’à 384 Mio. Les limites de sélection restent en vigueur. Les ressources WIM sont vérifiées par SHA-1. Sans montage ni écriture.
 

@@ -540,7 +540,7 @@ pub fn valid_viewer_image(kind: u8, bytes: &[u8]) -> bool {
 /// Read-only resource admission shared with the Qt receiver; no filesystem work.
 pub fn metadata_limits() -> ffi::MetadataLimits {
     ffi::MetadataLimits {
-        entries: xdzip_codec_api::MAX_INDEX_ENTRIES as u64,
+        entries: xdzip_codec_api::MAX_WIM_ENTRIES as u64,
         directories: xdzip_runtime::navigation::MAX_DIRECTORIES as u64,
         directory_bytes: xdzip_runtime::navigation::MAX_DIRECTORY_BYTES as u64,
         rows_per_batch: 128,

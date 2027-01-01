@@ -11,6 +11,7 @@ pub(crate) struct Block {
     last: bool,
     file: bool,
     ntfs_len: usize,
+    framed_sector: bool,
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Piece {
@@ -41,7 +42,7 @@ impl Piece {
 impl Block {
     fn decode(self, r: &mut ImageReader<'_>) -> Result<Vec<u8>> {
         let raw = r.read_at(self.offset, self.packed)?;
-        if self.file {
+        if self.file || self.framed_sector {
             return match self.method {
                 0 => Ok(raw),
                 2 if raw.len() > 4 && raw[0] == 1 => Ok(raw[4..].to_vec()),
@@ -213,6 +214,7 @@ pub(super) fn open(r: &mut ImageReader<'_>, h: &[u8]) -> Result<Vec<Disk>> {
                 last: false,
                 file: false,
                 ntfs_len: 0,
+                framed_sector: false,
             });
             pos += n;
             continuation = false;
@@ -282,6 +284,11 @@ fn body(r: &mut ImageReader<'_>, pos: &mut u64, kind: u8, size: usize) -> Result
 }
 
 pub(super) fn files(r: &mut ImageReader<'_>, h: &[u8], out: &mut IndexBuilder) -> Result<()> {
+    // The vendor password flag must be handled before accessing either
+    // partition records or the catalog. No protected data is admitted here.
+    if h[11] != 0 || h[12..37].iter().any(|&b| b != 0) {
+        return Err(Unsupported);
+    }
     if h[..3] != [254, 239, 1]
         || !matches!(h[3], 0 | 2..=10)
         || h[52] != 3
@@ -293,29 +300,28 @@ pub(super) fn files(r: &mut ImageReader<'_>, h: &[u8], out: &mut IndexBuilder) -
     }
     let padding = u64::from(h[67]) * 256;
     let mut pos = 512 + padding;
-    let part = r.read_at(pos, 512)?;
-    if part[..2] != [254, 239] || !matches!(part[2], 3 | 4) || part[3..66] != h[3..66] {
-        return Err(Invalid);
-    }
-    pos += 512;
     let end = r.len().checked_sub(34).ok_or(Invalid)?;
     let mut trailer = end;
     let tail = body(r, &mut trailer, 0x23, 24)?;
     let spans = u64le(&tail, 0)?;
     let total = u64le(&tail, 16)?;
-    let catalog = total
-        .checked_sub(spans)
-        .and_then(|n| n.checked_sub(10))
-        .ok_or(Invalid)?;
-    if catalog > 65535 || spans > 65545 || u64le(&tail, 8)? != padding + total {
+    let catalog = total.checked_sub(spans).ok_or(Invalid)?;
+    if catalog > 64 << 20 || spans > 65545 || u64le(&tail, 8)? != padding + total {
         return Err(Invalid);
     }
     let stop = end.checked_sub(padding + total).ok_or(Invalid)?;
-    let table = r.read_at(stop + padding, 10)?;
-    if table[0] != 5
-        || u16le(&table, 8)? as u64 != catalog
-        || (part[2] == 3 && record(r, stop + padding)? != (5, catalog))
-    {
+    let mut tables = Vec::new();
+    let mut cursor = stop + padding;
+    while cursor < end - spans {
+        let table = r.read_at(cursor, 10)?;
+        let size = u16le(&table, 8)? as u64;
+        if table[0] != 5 || size == 0 || tables.len() >= 4096 {
+            return Err(Invalid);
+        }
+        tables.push(u32le(&table, 4)? == 0x012f18d8);
+        cursor += 10 + size;
+    }
+    if cursor != end - spans {
         return Err(Invalid);
     }
     let parts = r.parts();
@@ -345,9 +351,185 @@ pub(super) fn files(r: &mut ImageReader<'_>, h: &[u8], out: &mut IndexBuilder) -
     } else if parts.len() != 1 {
         return Err(Invalid);
     }
-    if part[2] == 4 {
-        return ntfs_files(r, pos, stop, h[3], out);
+    // Some whole-disk writers precede the partitions with a separate
+    // boot track. Consume exactly its stated length and verify both CRCs.
+    let mut boot_partitions = None;
+    if r.read_at(pos, 1)? == [6] {
+        let (tag, length) = record(r, pos)?;
+        if tag as u8 != 6 || length == 0 || !length.is_multiple_of(512) {
+            return Err(Invalid);
+        }
+        pos += 10;
+        let boot = sector_stream(r, &mut pos, stop, h[3], 0x603, Some(length))?;
+        let mbr = boot.ghost[0].decode(r)?;
+        if mbr[510..512] != [85, 170] {
+            return Err(Invalid);
+        }
+        boot_partitions = Some((0..4).filter(|i| mbr[450 + 16 * i] != 0).count());
     }
+    let mut number = 0;
+    let mut files = 0;
+    while pos < stop {
+        number += 1;
+        if number > 128 {
+            return Err(Limit);
+        }
+        let part = r.read_at(pos, 512)?;
+        if part[..2] != [254, 239] || part[3..66] != h[3..66] {
+            return Err(Invalid);
+        }
+        pos += 512;
+        let kind = match part[2] {
+            2 => {
+                let disk = sector_stream(r, &mut pos, stop, h[3], 0x703, None)?;
+                // -id includes unallocated trailing space after the MBR partitions.
+                if !(h[44] == 1
+                    && boot_partitions.is_some_and(|count| count != 0 && number > count))
+                {
+                    scan_disk(
+                        r,
+                        std::slice::from_ref(&disk),
+                        (h[61] != 1).then_some(number),
+                        out,
+                    )?;
+                }
+                continue;
+            }
+            3 => "FAT",
+            4 => "NTFS",
+            _ => return Err(Unsupported),
+        };
+        if tables.get(files).is_none_or(|&fat| part[2] == 3 && !fat) {
+            return Err(Invalid);
+        }
+        files += 1;
+        let prefix = if tables.len() > 1 {
+            let path = format!("{number} - {kind}/");
+            out.push(Node {
+                name: path.as_bytes().to_vec(),
+                directory: true,
+                link: false,
+                special: false,
+                size: 0,
+                modified_dos: 0,
+                extents: vec![],
+            })?;
+            out.describe(format!(
+                "#{number} / {kind} / Ghost Z{}",
+                h[3].saturating_sub(1)
+            ))?;
+            path
+        } else {
+            String::new()
+        };
+        pos = if part[2] == 4 {
+            ntfs_files(r, pos, stop, h[3], out, prefix)?
+        } else {
+            fat_files(r, pos, stop, h, out, prefix)?
+        };
+    }
+    if pos != stop || number == 0 || files != tables.len() {
+        return Err(Invalid);
+    }
+    Ok(())
+}
+
+fn sector_stream(
+    r: &mut ImageReader<'_>,
+    pos: &mut u64,
+    stop: u64,
+    method: u8,
+    tag: u32,
+    expected: Option<u64>,
+) -> Result<Disk> {
+    let mut size = 0u64;
+    let mut crc = 0;
+    let mut ghost = Vec::new();
+    loop {
+        r.check()?;
+        if *pos >= stop {
+            return Err(Invalid);
+        }
+        let head = r.read_at(*pos, 10)?;
+        if u32le(&head, 0)? == tag && u32le(&head, 4)? == 0x012f18d8 {
+            let sums = body(r, pos, 3, 20)?;
+            if size == 0
+                || expected.is_some_and(|value| size != value)
+                || u32le(&sums, 0)? != crc
+                || sums[..4] != sums[4..8]
+            {
+                return Err(Invalid);
+            }
+            break;
+        }
+        // Store has no per-block length. Only partition boundaries and the
+        // explicit boot-track length delimit its final short sector run.
+        let (prefix, n) = if method == 0 {
+            let remaining = match expected {
+                Some(bytes) => bytes.checked_sub(size).ok_or(Invalid)?,
+                None => stop.checked_sub(*pos + 30).ok_or(Invalid)?,
+            };
+            (0, remaining.min(BLOCK as u64))
+        } else {
+            (2, u16le(&head, 0)? as u64)
+        };
+        if n <= prefix || n > 33002 || *pos + n > stop || !size.is_multiple_of(BLOCK as u64) {
+            return Err(Invalid);
+        }
+        if ghost.len() >= 1_000_000 {
+            return Err(Limit);
+        }
+        let mut block = Block {
+            offset: *pos + prefix,
+            packed: (n - prefix) as usize,
+            method,
+            last: true,
+            file: false,
+            ntfs_len: 0,
+            framed_sector: true,
+        };
+        let mut data = block.decode(r)?;
+        if method == 0 && expected.is_none() {
+            // A stored partition need not end on a 32 KiB boundary. The
+            // next partition header follows its 30-byte checksum record.
+            // Inspect sector boundaries only, then validate both checksums
+            // in the usual trailer path on the next iteration.
+            for i in (512..data.len().saturating_sub(31)).step_by(512) {
+                if data[i..i + 4] == tag.to_le_bytes()
+                    && data[i + 4..i + 10] == [0xd8, 0x18, 0x2f, 1, 20, 0]
+                    && data[i + 30..i + 32] == [254, 239]
+                {
+                    block.packed = i;
+                    data.truncate(i);
+                    break;
+                }
+            }
+        }
+        if data.is_empty() || data.len() > BLOCK || !data.len().is_multiple_of(512) {
+            return Err(Invalid);
+        }
+        crc = checksum(crc, &data);
+        size += data.len() as u64;
+        ghost.push(block);
+        *pos += prefix + block.packed as u64;
+    }
+    Ok(Disk {
+        size,
+        sector: 512,
+        block: BLOCK as u64,
+        ghost,
+        ..Default::default()
+    })
+}
+
+fn fat_files(
+    r: &mut ImageReader<'_>,
+    mut pos: u64,
+    stop: u64,
+    h: &[u8],
+    out: &mut IndexBuilder,
+    mut prefix: String,
+) -> Result<u64> {
     let boot = body(r, &mut pos, 0x17, 512)?;
     if boot[510..] != [85, 170]
         || u16le(&boot, 11)? != 512
@@ -360,7 +542,6 @@ pub(super) fn files(r: &mut ImageReader<'_>, h: &[u8], out: &mut IndexBuilder) -
         n => u32::from(n),
     };
     let capacity = u64::from(sectors) * 512;
-    let mut prefix = String::new();
     let mut parents = Vec::new();
     let mut long = vec![];
     loop {
@@ -426,6 +607,7 @@ pub(super) fn files(r: &mut ImageReader<'_>, h: &[u8], out: &mut IndexBuilder) -
                         last: remaining == decoded,
                         file: true,
                         ntfs_len: 0,
+                        framed_sector: false,
                     },
                     offset: 0,
                     len: decoded as usize,
@@ -456,10 +638,10 @@ pub(super) fn files(r: &mut ImageReader<'_>, h: &[u8], out: &mut IndexBuilder) -
             h[3].saturating_sub(1)
         ))?;
     }
-    if body(r, &mut pos, 0x17, 512)? != boot || pos != stop {
+    if body(r, &mut pos, 0x17, 512)? != boot || pos > stop {
         return Err(Invalid);
     }
-    Ok(())
+    Ok(pos)
 }
 
 // NTFS partition dumps store MFT records with sector fixups already applied.
@@ -496,6 +678,7 @@ impl Stream {
             last: true,
             file: true,
             ntfs_len: len,
+            framed_sector: false,
         })
     }
     fn data(&mut self, r: &mut ImageReader<'_>, n: usize) -> Result<Vec<u8>> {
@@ -534,7 +717,8 @@ fn ntfs_files(
     stop: u64,
     method: u8,
     out: &mut IndexBuilder,
-) -> Result<()> {
+    prefix: String,
+) -> Result<u64> {
     use std::collections::{BTreeMap, BTreeSet};
     let mut s = Stream {
         pos,
@@ -572,6 +756,10 @@ fn ntfs_files(
     let mut budget = 128usize << 20;
     let mut root = None;
     while s.pos < stop {
+        // A partition may end only between complete records.
+        if r.read_at(s.pos, 2)? == [254, 239] && r.read_at(s.pos, 3)?[2] <= 4 {
+            break;
+        }
         r.check()?;
         let tag = s.command(r)?;
         if tag[0] != 14 || !matches!(tag[1], 4 | 8) {
@@ -721,7 +909,7 @@ fn ntfs_files(
             return Err(Invalid);
         }
     }
-    let mut todo = vec![(root.ok_or(Invalid)?, String::new(), 0)];
+    let mut todo = vec![(root.ok_or(Invalid)?, prefix, 0)];
     let mut seen = BTreeSet::new();
     while let Some((parent, prefix, depth)) = todo.pop() {
         if !seen.insert(parent) {
@@ -757,5 +945,5 @@ fn ntfs_files(
             ))?;
         }
     }
-    Ok(())
+    Ok(s.pos)
 }

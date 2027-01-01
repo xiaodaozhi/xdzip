@@ -197,7 +197,7 @@ pub(super) fn scan(reader: &mut ImageReader<'_>, limits: ScanLimits) -> Result<I
     let mut order = reader.wim_images();
     let page = match order {
         Some([0, id, skip, root])
-            if *root <= 257 && *skip as usize <= xdzip_codec_api::MAX_INDEX_ENTRIES =>
+            if *root <= 257 && *skip as usize <= xdzip_codec_api::MAX_WIM_ENTRIES =>
         {
             order = Some(std::slice::from_ref(id));
             Some((*skip as usize, *root))

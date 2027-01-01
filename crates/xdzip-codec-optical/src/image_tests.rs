@@ -155,6 +155,49 @@ fn ghost_file_records_require_matching_names_payload_crc_and_trailer() {
     put64(&mut tail, 16, 11);
     record(&mut b, 35, &tail);
     assert_read(Format::Gho, &b, "DOCS/FILE.TXT");
+    let mut protected = b.clone();
+    protected[11] = 1;
+    protected[5120 + 11] = 1;
+    failed(Format::Gho, &protected);
+
+    let mut pair = b[..5120].to_vec();
+    for _ in 0..2 {
+        pair.extend(&b[5120..b.len() - 34 - 11 - 4608]);
+    }
+    pair.resize(pair.len() + 4608, 0);
+    for _ in 0..2 {
+        record(&mut pair, 5, &[0]);
+    }
+    put64(&mut tail, 8, 4630);
+    put64(&mut tail, 16, 22);
+    record(&mut pair, 35, &tail);
+    assert_read(Format::Gho, &pair, "2 - FAT/DOCS/FILE.TXT");
+
+    let mut sectors = b[..5632].to_vec();
+    sectors[10] = 1;
+    sectors[5120 + 10] = 1;
+    sectors[5120 + 2] = 2;
+    sectors.extend(fat());
+    for dst in sums[..8].chunks_mut(4) {
+        dst.copy_from_slice(&checksum(0, &fat()).to_le_bytes());
+    }
+    record(&mut sectors, 0x703, &sums);
+    sectors.resize(sectors.len() + 4608, 0);
+    put64(&mut tail, 8, 4608);
+    put64(&mut tail, 16, 0);
+    record(&mut sectors, 35, &tail);
+    assert_read(Format::Gho, &sectors, "1 - FAT/FILE.TXT");
+    let mut short_pair = sectors.clone();
+    short_pair.splice(
+        5120..5120,
+        sectors[5120..5632 + fat().len() + 30].iter().copied(),
+    );
+    assert_read(Format::Gho, &short_pair, "2 - FAT/FILE.TXT");
+    short_pair[5632 + fat().len() + 10] ^= 1;
+    failed(Format::Gho, &short_pair);
+    sectors[5632 + 1536] ^= 1;
+    failed(Format::Gho, &sectors);
+
     for (method, packed) in [
         (2, &[1, 0, 0, 0, 115, 97, 109, 112, 108, 101][..]),
         (
@@ -323,18 +366,18 @@ fn independent_lzms_chunk_and_cancel() {
     );
     assert!(crate::lzms::decode(&b[..3], 100, || Ok(())).is_err());
 }
-struct Parts(Cursor<Vec<u8>>, [u64; 2]);
-impl std::io::Read for Parts {
+struct Parts<const N: usize>(Cursor<Vec<u8>>, [u64; N]);
+impl<const N: usize> std::io::Read for Parts<N> {
     fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> {
         self.0.read(b)
     }
 }
-impl std::io::Seek for Parts {
+impl<const N: usize> std::io::Seek for Parts<N> {
     fn seek(&mut self, pos: std::io::SeekFrom) -> std::io::Result<u64> {
         self.0.seek(pos)
     }
 }
-impl ReadSource for Parts {
+impl<const N: usize> ReadSource for Parts<N> {
     fn volume_lengths(&self) -> Option<&[u64]> {
         Some(&self.1)
     }
@@ -375,6 +418,59 @@ fn split_resource_offsets_are_part_local_and_guid_bound() {
         codec.scan(&mut source, &ctrl, ScanLimits::default()),
         Err(ScanError::Invalid)
     ));
+}
+
+#[test]
+fn differencing_vhd_resolves_an_inherited_sector_through_twelve_layers() {
+    fn sum(bytes: &mut [u8], offset: usize) {
+        bytes[offset..offset + 4].fill(0);
+        let value = !bytes.iter().map(|&v| u32::from(v)).sum::<u32>();
+        bytes[offset..offset + 4].copy_from_slice(&value.to_be_bytes());
+    }
+    let base = fixed_disk(fat());
+    let mut footer = base[8192..].to_vec();
+    footer[16..24].copy_from_slice(&512u64.to_be_bytes());
+    footer[63] = 4;
+    let mut header = [0u8; 1024];
+    header[..8].copy_from_slice(b"cxsparse");
+    header[8..16].fill(255);
+    header[16..24].copy_from_slice(&1536u64.to_be_bytes());
+    header[25] = 1;
+    header[31] = 1;
+    header[32..36].copy_from_slice(&8192u32.to_be_bytes());
+    let mut data = vec![];
+    let mut sizes = [2560; 12];
+    for id in (2..=12).rev() {
+        footer[83] = id;
+        sum(&mut footer, 64);
+        header[55] = id - 1;
+        sum(&mut header, 36);
+        data.extend_from_slice(&footer);
+        data.extend(header);
+        data.extend([255; 512]);
+        data.extend_from_slice(&footer);
+    }
+    sizes[11] = base.len() as u64;
+    let mut base = base;
+    base[8192 + 83] = 1;
+    sum(&mut base[8192..], 64);
+    data.extend(base);
+    let mut source = Parts(Cursor::new(data), sizes);
+    let codec = OpticalCodec {
+        format: Format::Vhd,
+    };
+    let ctrl = Cancellation::default();
+    let rows = codec
+        .scan(&mut source, &ctrl, ScanLimits::default())
+        .unwrap();
+    let entry = rows
+        .iter()
+        .find(|row| row.display_name.ends_with("FILE.TXT"))
+        .unwrap();
+    let mut reader = codec.open_payload(&mut source, &rows, &ctrl).unwrap();
+    let mut out = Bytes(vec![]);
+    reader.decode(entry, &mut out, &ctrl).unwrap();
+    assert_eq!(out.0, b"sample");
 }
 
 fn fixed_disk(mut volume: Vec<u8>) -> Vec<u8> {

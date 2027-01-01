@@ -24,7 +24,6 @@ struct Disk {
     fixed: bool,
     identity: u128,
     expected: Option<u128>,
-    parent: Option<Box<Disk>>,
     zeros: std::collections::BTreeSet<u64>,
     maps: std::collections::BTreeMap<u64, u64>,
     size: u64,
@@ -37,6 +36,7 @@ struct Disk {
 struct Volume<'a, 'b> {
     reader: &'a mut ImageReader<'b>,
     disk: &'a Disk,
+    parents: &'a [Disk],
     start: u64,
     size: u64,
     bitmap: Option<(u64, Vec<u8>)>,
@@ -67,6 +67,7 @@ impl Volume<'_, '_> {
                 continue;
             }
             let mut disk = self.disk;
+            let mut parents = self.parents.iter();
             let origin = loop {
                 let id = p / disk.block;
                 let off = p % disk.block;
@@ -120,7 +121,7 @@ impl Volume<'_, '_> {
                 if disk.zeros.contains(&id) {
                     break None;
                 }
-                let Some(parent) = disk.parent.as_deref() else {
+                let Some(parent) = parents.next() else {
                     break None;
                 };
                 disk = parent;
@@ -302,14 +303,19 @@ pub(super) fn scan(
         let disks = ghost::open(reader, &header)?;
         let multiple = disks.len() > 1;
         for (i, disk) in disks.into_iter().enumerate() {
-            scan_disk(reader, disk, multiple.then_some(i + 1), &mut out)?;
+            scan_disk(
+                reader,
+                std::slice::from_ref(&disk),
+                multiple.then_some(i + 1),
+                &mut out,
+            )?;
         }
         return Ok(out.finish());
     }
     let parts = reader.parts();
     let full = reader.len();
     if parts.is_empty()
-        || parts.len() > 8
+        || parts.len() > xdzip_codec_api::MAX_DISK_LAYERS
         || parts.iter().try_fold(0u64, |a, b| a.checked_add(*b)) != Some(full)
     {
         return Err(Invalid);
@@ -339,19 +345,20 @@ pub(super) fn scan(
         {
             *offset += start;
         }
-        start += size;
+        start = start.checked_add(reader.len()).ok_or(Limit)?;
         let done = layer.expected.is_none();
         layers.push(layer);
         if done {
             break;
         }
     }
-    reader.window(0, full);
-    let mut disk = layers.pop().ok_or(Invalid)?;
-    if disk.expected.is_some() {
+    reader.window(0, start);
+    if layers.last().ok_or(Invalid)?.expected.is_some() {
         return Err(xdzip_codec_api::ScanError::MissingVolume);
     }
-    while let Some(mut child) = layers.pop() {
+    // Child first, base last. A flat chain also avoids recursive destruction.
+    for pair in layers.windows(2) {
+        let (child, disk) = (&pair[0], &pair[1]);
         if child.expected != Some(disk.identity)
             || disk.identity == 0
             || disk.identity == child.identity
@@ -360,27 +367,22 @@ pub(super) fn scan(
         {
             return Err(Invalid);
         }
-        child.parent = Some(Box::new(disk));
-        disk = child;
     }
-    scan_disk(reader, disk, None, &mut out)?;
+    scan_disk(reader, &layers, None, &mut out)?;
     Ok(out.finish())
 }
 fn scan_disk(
     reader: &mut ImageReader<'_>,
-    disk: Disk,
+    layers: &[Disk],
     number: Option<usize>,
     out: &mut IndexBuilder,
 ) -> Result<()> {
-    let mut depth = 1;
-    let mut ancestor = disk.parent.as_deref();
-    while let Some(layer) = ancestor {
-        depth += 1;
-        ancestor = layer.parent.as_deref();
-    }
+    let depth = layers.len();
+    let (disk, parents) = layers.split_first().ok_or(Invalid)?;
     let mut vol = Volume {
         reader,
-        disk: &disk,
+        disk,
+        parents,
         start: 0,
         size: disk.size,
         bitmap: None,
@@ -424,7 +426,7 @@ fn scan_disk(
             a,
             disk.sector,
             if disk.ghost.is_empty() {
-                if disk.parent.is_some() {
+                if !parents.is_empty() {
                     "Diff"
                 } else if disk.fixed {
                     "Fixed"

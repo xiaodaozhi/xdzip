@@ -42,6 +42,9 @@ pub(crate) struct ImageReader<'a> {
     solid_budget: u64,
     pub(crate) solid: Option<(u64, Vec<u8>)>,
     length: u64,
+    // Logical gap start -> (gap end, cumulative growth). A replayed child
+    // must never alias the following parent's physical bytes.
+    gaps: std::collections::BTreeMap<u64, (u64, u64)>,
     pub(crate) base: u64,
     pub(crate) patches: std::collections::BTreeMap<u64, Vec<u8>>,
 }
@@ -86,12 +89,25 @@ impl<'a> ImageReader<'a> {
             solid: None,
             length,
             base: 0,
+            gaps: Default::default(),
             patches: Default::default(),
         })
     }
     pub(crate) fn window(&mut self, base: u64, size: u64) {
         self.base = base;
         self.length = size;
+    }
+    pub(crate) fn expand_window(&mut self, length: u64) -> Result<(), ScanError> {
+        if length > self.length {
+            let end = self.base.checked_add(length).ok_or(ScanError::Limit)?;
+            let shift = self.gaps.last_key_value().map_or(0, |(_, v)| v.1);
+            self.gaps.insert(
+                self.base + self.length,
+                (end, shift + (length - self.length)),
+            );
+            self.length = length;
+        }
+        Ok(())
     }
     pub(crate) fn wim_images(&self) -> Option<&[u32]> {
         self.source.wim_images()
@@ -175,15 +191,35 @@ impl<'a> ImageReader<'a> {
     }
     pub(crate) fn read_exact_at(&mut self, offset: u64, bytes: &mut [u8]) -> Result<(), ScanError> {
         self.admit(offset, bytes.len())?;
-        self.source
-            .seek(SeekFrom::Start(
-                self.base.checked_add(offset).ok_or(ScanError::Invalid)?,
-            ))
-            .map_err(source_error)?;
+        let pos = self.base.checked_add(offset).ok_or(ScanError::Invalid)?;
+        let end = pos
+            .checked_add(bytes.len() as u64)
+            .ok_or(ScanError::Invalid)?;
         let mut filled = 0;
         while filled < bytes.len() {
             self.check()?;
-            let count = match self.source.read(&mut bytes[filled..]) {
+            let cursor = pos + filled as u64;
+            let (until, shift) = self
+                .gaps
+                .range(..=cursor)
+                .next_back()
+                .map_or((0, 0), |(_, v)| *v);
+            if cursor < until {
+                let count = (end.min(until) - cursor) as usize;
+                bytes[filled..filled + count].fill(0);
+                self.remaining -= count as u64;
+                filled += count;
+                continue;
+            }
+            let next = self
+                .gaps
+                .range(cursor..end)
+                .next()
+                .map_or(end, |(&key, _)| key);
+            self.source
+                .seek(SeekFrom::Start(cursor - shift))
+                .map_err(source_error)?;
+            let count = match self.source.read(&mut bytes[filled..(next - pos) as usize]) {
                 Err(error) if error.get_ref().is_some_and(|error| error.is::<ScanError>()) => {
                     return Err(source_error(error));
                 }
@@ -197,8 +233,6 @@ impl<'a> ImageReader<'a> {
             filled += count;
         }
         if !self.patches.is_empty() && !bytes.is_empty() {
-            let pos = self.base + offset;
-            let end = pos + bytes.len() as u64;
             for (&start, block) in self.patches.range((pos & !4095)..end) {
                 let a = start.max(pos);
                 let b = (start + 4096).min(end);

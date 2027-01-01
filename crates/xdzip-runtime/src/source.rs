@@ -370,9 +370,12 @@ impl Source {
             let mut visited = std::collections::BTreeSet::from([identity]);
             let mut hint = stem.to_owned();
             let mut versions = vec![version.clone()];
+            // An automatic scan may start a worker for every sibling. Remember
+            // validated identities so an N-layer chain does not need N² probes.
+            let mut catalog = None;
             while let Some(required) = parent {
                 control.check()?;
-                if paths.len() >= 8 {
+                if paths.len() >= xdzip_codec_api::MAX_DISK_LAYERS {
                     return Err(ScanError::Limit);
                 }
                 if !visited.insert(required) {
@@ -406,7 +409,11 @@ impl Source {
                     Ok((ids, stamp))
                 };
                 let mut chosen = None;
-                match probe(&named) {
+                match if manual.is_none() && hint.len() + 1 + suffix.len() > 255 {
+                    Err(ScanError::MissingVolume)
+                } else {
+                    probe(&named)
+                } {
                     Ok(((id, next), stamp)) if id == required => {
                         chosen = Some((named, next, stamp))
                     }
@@ -414,7 +421,8 @@ impl Source {
                     Err(ScanError::MissingVolume) if manual.is_none() => {}
                     Err(e) => return Err(e),
                 }
-                if chosen.is_none() {
+                if chosen.is_none() && catalog.is_none() {
+                    let mut index = std::collections::BTreeMap::new();
                     let mut candidates = 0;
                     for (i, name) in dir.names().map_err(|_| ScanError::Io)?.enumerate() {
                         if i >= 100000 {
@@ -430,20 +438,27 @@ impl Source {
                             continue;
                         }
                         candidates += 1;
-                        if candidates > 32 {
+                        if candidates > xdzip_codec_api::MAX_DISK_LAYERS {
                             return Err(ScanError::Limit);
                         }
                         match probe(&path) {
-                            Ok(((id, next), stamp)) if id == required => {
-                                if chosen.replace((path, next, stamp)).is_some() {
-                                    return Err(ScanError::Invalid);
-                                }
+                            Ok(((id, next), stamp)) if id != 0 => {
+                                index
+                                    .entry(id)
+                                    .and_modify(|slot| *slot = None)
+                                    .or_insert(Some((path, next, stamp)));
                             }
                             Err(ScanError::Cancelled) => return Err(ScanError::Cancelled),
                             Err(ScanError::SourceChanged) => return Err(ScanError::SourceChanged),
                             _ => {}
                         }
                     }
+                    catalog = Some(index);
+                }
+                if chosen.is_none()
+                    && let Some(row) = catalog.as_mut().and_then(|c| c.remove(&required))
+                {
+                    chosen = Some(row.ok_or(ScanError::Invalid)?);
                 }
                 let (path, next, stamp) = chosen.ok_or(ScanError::MissingVolume)?;
                 paths.push(path);

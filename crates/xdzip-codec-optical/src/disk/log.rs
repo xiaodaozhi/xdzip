@@ -1,5 +1,5 @@
-//! Conservative VHDX replay into a private sector overlay. No file extension,
-//! header rewrite or write to the user's disk is permitted.
+//! VHDX replay into a private sector overlay with sparse logical growth.
+//! Neither the headers nor the physical files are modified.
 use super::*;
 use std::collections::BTreeMap;
 const PAGE: usize = 4096;
@@ -62,7 +62,12 @@ pub(super) fn replay(r: &mut ImageReader<'_>, offset: u64, size: u64, guid: &[u8
         candidates.insert(p, e);
     }
     let (seq, last) = head.ok_or(Unsupported)?;
-    let mut p = candidates[&last].tail;
+    let head = &candidates[&last];
+    if u64le(&head.data, 48)? > r.len() {
+        return Err(Invalid);
+    }
+    let mut length = r.len().max(u64le(&head.data, 56)?);
+    let mut p = head.tail;
     let mut prior = None;
     let mut used = 0usize;
     loop {
@@ -72,9 +77,6 @@ pub(super) fn replay(r: &mut ImageReader<'_>, offset: u64, size: u64, guid: &[u8
         }
         prior = Some(e.seq.checked_add(1).ok_or(Invalid)?);
         let b = &e.data;
-        if u64le(b, 48)? > r.len() || u64le(b, 56)? > r.len() {
-            return Err(Unsupported);
-        }
         let count = u32le(b, 24)? as usize;
         if count > (b.len() - 64) / 32 {
             return Err(Invalid);
@@ -92,8 +94,12 @@ pub(super) fn replay(r: &mut ImageReader<'_>, offset: u64, size: u64, guid: &[u8
                 _ => return Err(Invalid),
             };
             let end = pos.checked_add(n).ok_or(Invalid)?;
-            if n == 0 || n % 4096 != 0 || end > r.len() || (pos < offset + size && end > offset) {
+            if n == 0 || n % 4096 != 0 || (pos < offset + size && end > offset) {
                 return Err(Invalid);
+            }
+            length = length.max(end);
+            if length > 1 << 48 || n / PAGE as u64 > 8192 {
+                return Err(Limit);
             }
             for at in (pos..end).step_by(PAGE) {
                 used += 1;
@@ -114,7 +120,8 @@ pub(super) fn replay(r: &mut ImageReader<'_>, offset: u64, size: u64, guid: &[u8
                     sector[4092..].copy_from_slice(&d[4..8]);
                     data += PAGE;
                 }
-                r.patches.insert(r.base + at, sector);
+                r.patches
+                    .insert(r.base.checked_add(at).ok_or(Limit)?, sector);
             }
         }
         if data != b.len() {
@@ -125,7 +132,10 @@ pub(super) fn replay(r: &mut ImageReader<'_>, offset: u64, size: u64, guid: &[u8
         }
         p = e.next;
     }
-    Ok(())
+    if length > 1 << 48 || !length.is_multiple_of(PAGE as u64) {
+        return Err(Limit);
+    }
+    r.expand_window(length)
 }
 
 #[test]
@@ -138,6 +148,8 @@ fn wrapping_log_replays_to_overlay_only() {
     entry[16] = 7;
     entry[24] = 1;
     entry[32..48].copy_from_slice(&guid);
+    entry[48..56].copy_from_slice(&(2 * MIB).to_le_bytes());
+    entry[56..64].copy_from_slice(&(3 * MIB).to_le_bytes());
     entry[64..68].copy_from_slice(b"desc");
     entry[68..72].copy_from_slice(b"tail");
     entry[72..80].copy_from_slice(b"new data");
@@ -168,6 +180,20 @@ fn wrapping_log_replays_to_overlay_only() {
     assert_eq!(r.read_at(2 * MIB - 1, 9).unwrap(), b"\x00new data");
     assert_eq!(r.read_at(2 * MIB + 4092, 4).unwrap(), b"tail");
     assert!(source.get_ref()[end..].iter().all(|&v| v == 0));
+    // The child now ends before the logged sector. The following physical
+    // bytes belong to a parent. Logical growth must not expose or alter them.
+    source.get_mut()[end..end + 4].copy_from_slice(b"next");
+    let mut r = ImageReader::new(&mut source, &control, 4 * MIB).unwrap();
+    r.window(0, 2 * MIB);
+    replay(&mut r, MIB, MIB, &guid).unwrap();
+    assert_eq!(r.len(), 3 * MIB);
+    assert_eq!(r.read_at(2 * MIB, 8).unwrap(), b"new data");
+    assert_eq!(r.read_at(3 * MIB - 8, 8).unwrap(), [0; 8]);
+    r.window(3 * MIB, 4096);
+    assert_eq!(r.read_at(0, 4).unwrap(), b"next");
+    let mut r = ImageReader::new(&mut source, &control, 4 * MIB).unwrap();
+    r.window(0, 2 * MIB - 4096);
+    assert!(replay(&mut r, MIB, MIB, &guid).is_err());
     source.get_mut()[end - 4000] ^= 1;
     let mut r = ImageReader::new(&mut source, &control, 4 * MIB).unwrap();
     assert!(replay(&mut r, MIB, MIB, &guid).is_err());

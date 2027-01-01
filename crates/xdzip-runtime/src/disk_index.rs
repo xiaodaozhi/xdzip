@@ -20,6 +20,14 @@ fn scratch<T>(result: Result<T, xdzip_io::OutputError>) -> Result<T, ScanError> 
     result.map_err(|_| ScanError::Io)
 }
 
+fn record_limit(format: Format) -> usize {
+    if format == Format::Wim {
+        xdzip_codec_api::MAX_WIM_ENTRIES
+    } else {
+        xdzip_codec_api::MAX_INDEX_ENTRIES
+    }
+}
+
 pub(crate) struct Builder {
     format: Option<Format>,
     summary: crate::analysis::Stats,
@@ -43,9 +51,8 @@ impl Builder {
         })
     }
     pub fn push(&mut self, entry: &Entry) -> Result<(), ScanError> {
-        if self.offsets.len() >= xdzip_codec_api::MAX_INDEX_ENTRIES
-            || entry.id.get() != self.offsets.len() as u64 + 1
-        {
+        let limit = record_limit(entry.format);
+        if self.offsets.len() >= limit || entry.id.get() != self.offsets.len() as u64 + 1 {
             return Err(ScanError::Limit);
         }
         if *self.format.get_or_insert(entry.format) != entry.format {
@@ -280,7 +287,7 @@ impl DiskIndex {
             control.check()?;
             io(result.write_all(&head.row.token.to_le_bytes()))?;
             total += 1;
-            if total > xdzip_codec_api::MAX_INDEX_ENTRIES {
+            if total > record_limit(self.format) {
                 return Err(ScanError::Limit);
             }
             if let Some(row) = read_sort(&mut readers[head.run])? {
@@ -419,8 +426,9 @@ fn flush_run(
     let mut file = BufWriter::with_capacity(256 * 1024, scratch(space.file())?);
     for row in batch.drain(..) {
         *bytes = bytes
-            .checked_add(21 + row.text.len() as u64)
-            .filter(|n| *n <= DISK_BYTES - 8 * xdzip_codec_api::MAX_INDEX_ENTRIES as u64)
+            // Each run row also reserves its eight-byte final order token.
+            .checked_add(21 + 8 + row.text.len() as u64)
+            .filter(|n| *n <= DISK_BYTES)
             .ok_or(ScanError::Limit)?;
         io(file.write_all(&row.token.to_le_bytes()))?;
         io(file.write_all(&[row.group]))?;
@@ -958,6 +966,13 @@ mod tests {
                 .query(b"", "", 0, &[], &control),
             Err(ScanError::Cancelled)
         ));
+    }
+    #[test]
+    fn extended_offset_budget_is_wim_only() {
+        assert_eq!(record_limit(Format::Wim), (64 << 20) / 8);
+        for format in [Format::Zip, Format::Vhdx, Format::Gho] {
+            assert_eq!(record_limit(format), xdzip_codec_api::MAX_INDEX_ENTRIES);
+        }
     }
     #[test]
     fn metadata_decoder_rejects_truncation_and_oversize_before_allocating() {

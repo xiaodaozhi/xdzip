@@ -121,6 +121,12 @@ pub const EGG_MIXED_METHOD: u16 = 256;
 /// Streaming ZIP metadata admission. Write/task limits remain independent.
 pub const MAX_INDEX_ENTRIES: usize = 1_000_000;
 
+/// WIM catalogs page through the worker. Limit the resident offset table to
+/// 64 MiB independently of the on-disk metadata and sort budgets.
+pub const MAX_WIM_ENTRIES: usize = (64 << 20) / std::mem::size_of::<u64>();
+/// Maximum number of streams in a native worker request.
+pub const MAX_DISK_LAYERS: usize = 1024;
+
 /// Bounded M2 metadata admission; sizes never grant payload decode capability.
 #[derive(Clone, Copy)]
 pub struct ScanLimits {

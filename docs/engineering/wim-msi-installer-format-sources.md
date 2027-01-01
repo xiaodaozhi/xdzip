@@ -9,13 +9,23 @@ This page describes technical references, licensing restrictions, and requiremen
 - Reference implementation: `ebiggers/wimlib`, commit `cd5e231c348c255ae5088873b5a66ee0eb96fa07`.
 - The repository offers GPLv3+ for the project and a conditional LGPL-2.1+ choice for the library portion. The LGPL choice is conditional on third-party dependencies such as `libntfs-3g` not forcing GPL terms.
 
-WIM and SWM, Store, 32 KiB XPRESS/LZX, LZMS and single solid LZMS packs in ESD. Image labels can include name, architecture and version. The desktop lists images first and loads directories on selection. Root search and verification use a paged index of up to 1,000,000 entries. Large indexes require private temporary storage.
+WIM and SWM, Store, 32 KiB XPRESS/LZX, LZMS and single solid LZMS packs in ESD. Image labels can include name, architecture and version. The desktop lists images first and loads directories on selection. Root search and verification use a paged index of up to 8,388,608 entries. Large indexes require private temporary storage.
 
 **VHD, VHDX, GHO**
 
-Fixed, dynamic and differencing VHD/VHDX with FAT, exFAT, NTFS (including LZNT1) or clean extent-based ext4. Experimental GHO/GHS sector streams. Reads single-partition FAT and NTFS file records in stored, fast and high-compression Ghost 11.5.1 images, including numbered GHS spans.
+Fixed, dynamic and differencing VHD/VHDX with FAT, exFAT, NTFS (including LZNT1) or clean extent-based ext4. Experimental GHO/GHS sector streams. Reads FAT and NTFS records in single and multi-partition dumps in stored, fast and high-compression Ghost 11.5.1 images, including numbered GHS spans.
 
-Open the first `disk.gho` beside `disk001.ghs` or `disk0001.ghs`. Encrypted images and other Ghost layouts are unsupported. FAT short names prefer GBK and fall back to CP437. The attributes column shows image details. For differencing disks, use `disk.parent.vhdx` or set `XDZIP_VHD_PARENT` to a file name in the same folder. Otherwise XDZip checks up to 32 siblings for a unique matching ID. VHD follows the same rules. Chains are limited to eight layers. In-memory log replay cannot extend a disk.
+Open the first `disk.gho` beside `disk001.ghs` or `disk0001.ghs`. FAT short names prefer GBK and fall back to CP437. The attributes column shows image details. For differencing disks, use `disk.parent.vhdx` or set `XDZIP_VHD_PARENT` to a file name in the same folder. Otherwise XDZip checks up to 1024 siblings for a unique matching ID. VHD follows the same rules. Chains are limited to 1024 layers. VHDX replay can extend the in-memory view only.
+
+For password-protected images use the optional import script with your own licensed DOS Ghost and a FreeDOS 1.3 boot floppy. Enter the password at the prompt. Open the new unencrypted VHD in XDZip. Direct decryption is unavailable.
+
+Linux / WSL2, Python 3.10+, QEMU x86, mtools, dosfstools. Ghost 11.5.1 DOS, FreeDOS 1.3.
+
+```sh
+python3 scripts/import-ghost.py disk.gho new.vhd --size-mib 4096 --protected --boot boot.img --ghost GHOST.EXE
+```
+
+Set `--size-mib` to the disk or partition capacity, not the compressed size. Use `--partition 2 --partition-type ntfs` if partition 2 uses NTFS. Supply each GHS in order with `--span`. Each input must be smaller than 4 GiB. Allow private temporary space for the input media. Keep the output in a trusted directory on a filesystem that supports hard links.
 
 For VHD, VHDX and Ghost, opening an image indexes up to 250,000 records and reads up to 512 MiB of metadata. The NTFS master file table is read in pages up to 384 MiB in total. Selection limits still apply. WIM resources are checked with SHA-1 on read. No mounting or writeback.
 

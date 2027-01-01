@@ -41,6 +41,14 @@ pub(super) fn open(r: &mut ImageReader<'_>) -> Result<Disk> {
     if u32le(&h, 64)? != 65536 {
         return Err(Unsupported);
     }
+    let log = u32le(&h, 68)? as u64;
+    let log_start = u64le(&h, 72)?;
+    if h[48..64] != [0; 16] {
+        if log_start < MIB || !log_start.is_multiple_of(MIB) || !log.is_multiple_of(MIB) {
+            return Err(Invalid);
+        }
+        log::replay(r, log_start, log, &h[48..64])?;
+    }
     let length = r.len();
     let mut reserved = vec![(0, MIB)];
     let mut reserve = |pos: u64, len: u64| -> Result<()> {
@@ -56,12 +64,8 @@ pub(super) fn open(r: &mut ImageReader<'_>) -> Result<Disk> {
         reserved.push((pos, end));
         Ok(())
     };
-    let log = u32le(&h, 68)? as u64;
     if log != 0 {
-        reserve(u64le(&h, 72)?, log)?;
-    }
-    if h[48..64] != [0; 16] {
-        log::replay(r, u64le(&h, 72)?, log, &h[48..64])?;
+        reserve(log_start, log)?;
     }
     let mut regions = None;
     for p in [196608, 262144] {
@@ -250,7 +254,6 @@ pub(super) fn open(r: &mut ImageReader<'_>) -> Result<Disk> {
         expected,
         maps,
         zeros,
-        parent: None,
         ghost: vec![],
         size,
         sector,

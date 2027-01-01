@@ -50,7 +50,7 @@ La tabla usa estos significados. **Admitido** indica que el registro actual, run
 | TLZ | Alias/perfil | Alias TAR filtrado por LZMA. |
 | TXZ | Alias/perfil | Alias TAR filtrado por XZ. |
 | UDF | Admitido | Permite crear imágenes de datos [UDF 1.02](iso-creation.md). Las imágenes UDF existentes y las híbridas son de solo lectura. |
-| WIM | Admitido | WIM y SWM sin compresión, XPRESS/LZX en bloques de 32 KiB o LZMS y ESD con un grupo sólido LZMS. Se pueden mostrar nombre, arquitectura y versión. La aplicación de escritorio muestra las imágenes y carga los directorios al elegir una. La búsqueda desde la raíz y la comprobación usan un índice paginado de hasta un millón de entradas. Los índices grandes requieren espacio temporal privado. |
+| WIM | Admitido | WIM y SWM sin compresión, XPRESS/LZX en bloques de 32 KiB o LZMS y ESD con un grupo sólido LZMS. Se pueden mostrar nombre, arquitectura y versión. La aplicación de escritorio muestra las imágenes y carga los directorios al elegir una. La búsqueda desde la raíz y la comprobación usan un índice paginado de hasta 8.388.608 entradas. Los índices grandes requieren espacio temporal privado. |
 | XPI | Alias/perfil | Contenido ZIP con sufijo XPI; prevalece la validación del contenido. |
 | XZ | Admitido | XZ y TAR.XZ con LZMA2, comprobaciones declaradas y filtros admitidos. |
 | Z | Admitido | LZW de Unix compress y alias TAR.Z/TAZ. |

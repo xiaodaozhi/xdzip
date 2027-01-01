@@ -9,13 +9,23 @@
 - 参考实现：`ebiggers/wimlib`，提交 `cd5e231c348c255ae5088873b5a66ee0eb96fa07`。
 - 仓库对项目提供 GPLv3+，对库部分提供有条件的 LGPL-2.1+ 选择。LGPL 选择取决于 `libntfs-3g` 等第三方依赖没有把最终组合强制到 GPL 条件。
 
-支持 WIM、SWM 的无压缩、32 KiB 分块 XPRESS 和 LZX，以及 LZMS 和单一 LZMS 固实资源的 ESD。目录可显示映像名称、架构和版本。桌面端先列出映像，选中映像后再加载目录。根目录搜索和整包测试使用分页索引，最多 100 万条。大型索引需要私有临时空间。
+支持 WIM、SWM 的无压缩、32 KiB 分块 XPRESS 和 LZX，以及 LZMS 和单一 LZMS 固实资源的 ESD。目录可显示映像名称、架构和版本。桌面端先列出映像，选中映像后再加载目录。根目录搜索和整包测试使用分页索引，最多 8,388,608条。大型索引需要私有临时空间。
 
 **VHD, VHDX, GHO**
 
-支持固定、动态和差分 VHD/VHDX 中的 FAT、exFAT、NTFS（含 LZNT1）和使用区段映射且正常卸载的 ext4。实验性支持 GHO/GHS 扇区流。支持 Ghost 11.5.1 单分区 FAT 和 NTFS 文件记录，包括无压缩、快速压缩、高压缩和 GHS 分卷。
+支持固定、动态和差分 VHD/VHDX 中的 FAT、exFAT、NTFS（含 LZNT1）和使用区段映射且正常卸载的 ext4。实验性支持 GHO/GHS 扇区流。支持 Ghost 11.5.1 单分区和多分区中的 FAT 和 NTFS 文件记录，包括无压缩、快速压缩、高压缩和 GHS 分卷。
 
-将 `disk001.ghs` 或 `disk0001.ghs` 等续卷放在同一目录，打开首卷 `disk.gho`。不支持加密镜像及其他 Ghost 布局。FAT 短文件名优先使用 GBK，无法解码时回退到 CP437。属性列显示镜像信息。差分盘可用 `disk.parent.vhdx` 指定父盘，也可将环境变量 `XDZIP_VHD_PARENT` 设为同目录下的父盘文件名。未指定时最多检查 32 个同目录候选文件，仅接受标识唯一匹配的父盘。VHD 规则相同，最多八层。日志仅在内存中重放，不允许扩展磁盘。
+将 `disk001.ghs` 或 `disk0001.ghs` 等续卷放在同一目录，打开首卷 `disk.gho`。FAT 短文件名优先使用 GBK，无法解码时回退到 CP437。属性列显示镜像信息。差分盘可用 `disk.parent.vhdx` 指定父盘，也可将环境变量 `XDZIP_VHD_PARENT` 设为同目录下的父盘文件名。未指定时最多检查 1024 个同目录候选文件，仅接受标识唯一匹配的父盘。VHD 规则相同，最多 1024 层。VHDX 日志重放可以扩展内存中的视图，不改动源盘。
+
+可通过独立脚本导入带密码的镜像。请自备获授权的 DOS 版 Ghost 和 FreeDOS 1.3 启动软盘镜像，按提示输入密码，在 XDZip 打开新生成的未加密 VHD。应用内无法直接解密。
+
+Linux / WSL2, Python 3.10+, QEMU x86, mtools, dosfstools. Ghost 11.5.1 DOS, FreeDOS 1.3.
+
+```sh
+python3 scripts/import-ghost.py disk.gho new.vhd --size-mib 4096 --protected --boot boot.img --ghost GHOST.EXE
+```
+
+将 `--size-mib` 设为磁盘或所选分区的容量，单位为 MiB，不能按压缩文件大小填写。如果第 2 个分区是 NTFS，单独导入它时加上 `--partition 2 --partition-type ntfs`。分卷依次用 `--span` 指定。每个输入文件须小于 4 GiB。为输入副本预留私有临时空间，输出目录须可信且支持硬链接。
 
 VHD、VHDX 和 Ghost 打开时为最多 25 万条记录建立索引，元数据读取上限为 512 MiB。NTFS 主文件表按页读取，累计上限为 384 MiB。批量选择仍受任务上限约束。读取 WIM 资源时核对 SHA-1。无需挂载，不写回镜像。
 

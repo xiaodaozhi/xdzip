@@ -25,7 +25,7 @@ pub(super) fn scan(
     requested: Option<Vec<u32>>,
     depth: Option<u32>,
 ) -> Result<crate::ScannedIndex, ScanError> {
-    use xdzip_codec_api::{Format, MAX_ENTRIES, MAX_INDEX_ENTRIES, WimPage};
+    use xdzip_codec_api::{Format, MAX_ENTRIES, MAX_WIM_ENTRIES, WimPage};
     source.wim_pages.clear();
     source.wim_images = Some(vec![]);
     let mut format = Format::Wim;
@@ -73,7 +73,7 @@ pub(super) fn scan(
             if count == 0 {
                 break;
             }
-            if start + count > MAX_INDEX_ENTRIES {
+            if start + count > MAX_WIM_ENTRIES {
                 return Err(ScanError::Limit);
             }
             source.wim_pages.push(WimPage {
