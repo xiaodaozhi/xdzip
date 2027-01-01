@@ -394,9 +394,12 @@ pub(super) fn scan(
     if !nodes[&root].directory {
         return Err(Invalid);
     }
-    let mut todo = vec![(root, prefix, 0)];
+    let mut todo = std::collections::VecDeque::from([(root, prefix, 0)]);
     let mut seen = BTreeSet::new();
-    while let Some((parent, prefix, depth)) = todo.pop() {
+    while let Some((parent, prefix, depth)) = todo.pop_front() {
+        if !out.descend(depth) {
+            continue;
+        }
         if !seen.insert(parent) {
             return Err(Invalid);
         }
@@ -410,7 +413,7 @@ pub(super) fn scan(
             let (size, extents) = if node.directory {
                 name.push('/');
                 if !node.link {
-                    todo.push((key, name.clone(), depth + 1));
+                    todo.push_back((key, name.clone(), depth + 1));
                 }
                 (0, vec![])
             } else if !special && !node.link && !node.data.is_empty() {

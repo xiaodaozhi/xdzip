@@ -13,11 +13,11 @@ WIM and SWM, Store, 32 KiB XPRESS/LZX, LZMS and single solid LZMS packs in ESD. 
 
 **VHD, VHDX, GHO**
 
-Fixed, dynamic and differencing VHD/VHDX with FAT, exFAT, NTFS (including LZNT1) or clean extent-based ext4. Experimental GHO/GHS sector streams. Reads FAT and NTFS records in single and multi-partition dumps in stored, fast and high-compression Ghost 11.5.1 images, including numbered GHS spans.
+Fixed, dynamic and differencing VHD/VHDX with FAT, exFAT, NTFS (including LZNT1) or clean ext2, ext3 or ext4. Experimental GHO/GHS sector streams. Reads FAT and NTFS records in single and multi-partition dumps in stored, fast and high-compression Ghost 11.5.1 images, including numbered GHS spans.
 
-Open the first `disk.gho` beside `disk001.ghs` or `disk0001.ghs`. FAT short names prefer GBK and fall back to CP437. The attributes column shows image details. For differencing disks, use `disk.parent.vhdx` or set `XDZIP_VHD_PARENT` to a file name in the same folder. Otherwise XDZip checks up to 1024 siblings for a unique matching ID. VHD follows the same rules. Chains are limited to 1024 layers. VHDX replay can extend the in-memory view only.
+Open the first `disk.gho` beside `disk001.ghs` or `disk0001.ghs`. FAT short names prefer GBK and fall back to CP437. The attributes column shows image details. For differencing disks, use `disk.parent.vhdx` or set `XDZIP_VHD_PARENT` to a file name in the same folder. Otherwise XDZip checks up to 1024 siblings for a unique matching ID. VHD follows the same rules. Chains are limited to 1024 layers. VHDX replay can extend the in-memory view only. Diagnostics can select an external parent by absolute path. Automatic lookup stays local and every ID must match. Use `XDZIP_VHD_PARENTS` for a list in chain order separated by the system path separator. VHD and VHDX load directories on demand. A damaged filesystem may leave other partitions readable. Test the whole image to check all partitions.
 
-For password-protected images use the optional import script with your own licensed DOS Ghost and a FreeDOS 1.3 boot floppy. Enter the password at the prompt. Open the new unencrypted VHD in XDZip. Direct decryption is unavailable.
+For password-protected images use the optional import script with your own licensed DOS Ghost and a FreeDOS 1.3 boot floppy. Enter the password at the prompt. Open the new unencrypted VHD in XDZip. Direct decryption is unavailable. Diagnostics also offers this import on Linux and Windows with WSL2. Inputs totaling 4 GiB or more require NTFS-3G. The temporary disk including overhead must stay below 2 TiB.
 
 Linux / WSL2, Python 3.10+, QEMU x86, mtools, dosfstools. Ghost 11.5.1 DOS, FreeDOS 1.3.
 
@@ -25,9 +25,9 @@ Linux / WSL2, Python 3.10+, QEMU x86, mtools, dosfstools. Ghost 11.5.1 DOS, Free
 python3 scripts/import-ghost.py disk.gho new.vhd --size-mib 4096 --protected --boot boot.img --ghost GHOST.EXE
 ```
 
-Set `--size-mib` to the disk or partition capacity, not the compressed size. Use `--partition 2 --partition-type ntfs` if partition 2 uses NTFS. Supply each GHS in order with `--span`. Each input must be smaller than 4 GiB. Allow private temporary space for the input media. Keep the output in a trusted directory on a filesystem that supports hard links.
+Set `--size-mib` to the disk or partition capacity, not the compressed size. Use `--partition 2 --partition-type ntfs` if partition 2 uses NTFS. Supply each GHS in order with `--span`. Allow private temporary space for the input media. Keep the output in a trusted directory on a filesystem that supports hard links.
 
-For VHD, VHDX and Ghost, opening an image indexes up to 250,000 records and reads up to 512 MiB of metadata. The NTFS master file table is read in pages up to 384 MiB in total. Selection limits still apply. WIM resources are checked with SHA-1 on read. No mounting or writeback.
+For VHD, VHDX and Ghost, opening an image indexes up to 1,000,000 records and reads up to 512 MiB of metadata. The NTFS master file table is read in pages up to 384 MiB in total. Selection limits still apply. WIM resources are checked with SHA-1 on read. No mounting or writeback.
 
 ## Compound File and MSI
 

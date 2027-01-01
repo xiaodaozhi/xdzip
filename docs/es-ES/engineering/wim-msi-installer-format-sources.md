@@ -17,11 +17,11 @@ WIM y SWM sin compresión, XPRESS/LZX en bloques de 32 KiB o LZMS y ESD con un g
 
 **VHD, VHDX, GHO**
 
-VHD/VHDX fijos, dinámicos y diferenciales con FAT, exFAT, NTFS (LZNT1) o ext4 con extensiones y desmontaje limpio. Flujos de sectores GHO/GHS experimentales. Lee archivos FAT y NTFS de una o varias particiones de Ghost 11.5.1 sin compresión o con compresión rápida o alta, incluidos los volúmenes GHS.
+VHD/VHDX fijos, dinámicos y diferenciales con FAT, exFAT, NTFS (LZNT1) o ext2, ext3 o ext4 y desmontaje limpio. Flujos de sectores GHO/GHS experimentales. Lee archivos FAT y NTFS de una o varias particiones de Ghost 11.5.1 sin compresión o con compresión rápida o alta, incluidos los volúmenes GHS.
 
-Abra `disk.gho` junto a `disk001.ghs` o `disk0001.ghs`. Los nombres cortos FAT usan GBK y, si falla, CP437. La columna de atributos muestra detalles de la imagen. Use `disk.parent.vhdx` o indique en `XDZIP_VHD_PARENT` el nombre del archivo padre de la misma carpeta. Si no se indica, se buscan coincidencias únicas de ID en hasta 1024 archivos de la carpeta. VHD sigue la misma regla, con 1024 niveles como máximo. La reproducción del registro VHDX solo puede ampliar la vista en memoria.
+Abra `disk.gho` junto a `disk001.ghs` o `disk0001.ghs`. Los nombres cortos FAT usan GBK y, si falla, CP437. La columna de atributos muestra detalles de la imagen. Use `disk.parent.vhdx` o indique en `XDZIP_VHD_PARENT` el nombre del archivo padre de la misma carpeta. Si no se indica, se buscan coincidencias únicas de ID en hasta 1024 archivos de la carpeta. VHD sigue la misma regla, con 1024 niveles como máximo. La reproducción del registro VHDX solo puede ampliar la vista en memoria. El diagnóstico permite elegir un disco padre externo por ruta absoluta. La búsqueda automática es local y se valida cada ID. Para varios niveles use `XDZIP_VHD_PARENTS` en orden con el separador de rutas del sistema. VHD y VHDX cargan carpetas bajo demanda. Si falla un sistema de archivos, otras particiones pueden seguir accesibles. Pruebe la imagen completa.
 
-Para imágenes protegidas con contraseña, use el script opcional con su copia con licencia de Ghost para DOS y un disquete de arranque de FreeDOS 1.3. Introduzca la contraseña cuando se le solicite y abra el nuevo VHD sin cifrar en XDZip. No hay descifrado directo.
+Para imágenes protegidas con contraseña, use el script opcional con su copia con licencia de Ghost para DOS y un disquete de arranque de FreeDOS 1.3. Introduzca la contraseña cuando se le solicite y abra el nuevo VHD sin cifrar en XDZip. No hay descifrado directo. También puede importar desde el diagnóstico en Linux o Windows con WSL2. A partir de 4 GiB en total se requiere NTFS-3G. El disco temporal con la reserva debe ocupar menos de 2 TiB.
 
 Linux / WSL2, Python 3.10+, QEMU x86, mtools, dosfstools. Ghost 11.5.1 DOS, FreeDOS 1.3.
 
@@ -29,9 +29,9 @@ Linux / WSL2, Python 3.10+, QEMU x86, mtools, dosfstools. Ghost 11.5.1 DOS, Free
 python3 scripts/import-ghost.py disk.gho new.vhd --size-mib 4096 --protected --boot boot.img --ghost GHOST.EXE
 ```
 
-Indique la capacidad del disco o de la partición en MiB con `--size-mib`. Para la partición 2 en NTFS, añada `--partition 2 --partition-type ntfs`. Indique los volúmenes en orden con `--span`. Cada archivo de entrada debe ocupar menos de 4 GiB. Reserve espacio temporal privado y una carpeta de destino de confianza que admita enlaces físicos.
+Indique la capacidad del disco o de la partición en MiB con `--size-mib`. Para la partición 2 en NTFS, añada `--partition 2 --partition-type ntfs`. Indique los volúmenes en orden con `--span`. Reserve espacio temporal privado y una carpeta de destino de confianza que admita enlaces físicos.
 
-En VHD, VHDX y Ghost, el índice admite hasta 250 000 entradas y lee hasta 512 MiB de metadatos. La tabla maestra NTFS se lee por páginas hasta 384 MiB. Se mantienen los límites de selección. Los recursos WIM se verifican con SHA-1. Sin montaje ni escritura.
+En VHD, VHDX y Ghost, el índice admite hasta 1 000 000 entradas y lee hasta 512 MiB de metadatos. La tabla maestra NTFS se lee por páginas hasta 384 MiB. Se mantienen los límites de selección. Los recursos WIM se verifican con SHA-1. Sin montaje ni escritura.
 
 <a name="xdzip-compound-file-and-msi"></a>
 

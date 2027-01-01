@@ -6,6 +6,25 @@ import "../ui" as Ui
 Item {
     Window { id: ownerWindow; visible: true; width: 1024; height: 720 }
     Ui.QuitWindow { id: quit; owner: ownerWindow }
+    Ui.OpenDiagnosticWindow {
+        id: diagnostic
+        owner: ownerWindow
+        controller: QtObject {
+            property string sourcePath: "backup.gho"
+            readonly property string openErrorCode: "unsupported_feature"
+            readonly property string message: ""
+            readonly property bool busy: false
+            property bool cancelled: false
+            property string selectedParent: ""
+            signal ghostStatus(string stage)
+            signal volumeReport(var report)
+            function diagnoseVolumes() {}
+            function chooseImageFile(kind, owner) { return "base.vhdx"; }
+            function retryWithParent(parent) { selectedParent = parent; }
+            function importGhost(options) { return options.capacity === "128" && options.password.length === 6; }
+            function cancelGhostImport() { cancelled = true; }
+        }
+    }
     Ui.MaintenanceWindow {
         id: maintenance
         owner: ownerWindow
@@ -55,11 +74,62 @@ Item {
         name: "ConfirmationWindows"
         when: windowShown
         function cleanup() {
-            entry.close(); quit.close(); restart.close(); save.close(); quit.stopping = false;
+            diagnostic.close(); entry.close(); quit.close(); restart.close(); save.close(); quit.stopping = false;
             quit.availableClientHeight = Screen.desktopAvailableHeight - 80;
             restart.availableClientHeight = Screen.desktopAvailableHeight - 80;
             Ui.Theme.fontScale = 1; Ui.Theme.dark = false;
             waitSpy.clear(); cancelSpy.clear(); restartSpy.clear();
+        }
+        function test_images_data() {
+            const rows = [];
+            for (const scale of [1, 1.25, 1.5])
+                for (const dark of [false, true])
+                    rows.push({tag: scale + "-" + dark, scale, dark});
+            return rows;
+        }
+        function test_images(data) {
+            Ui.Theme.fontScale = data.scale;
+            Ui.Theme.dark = data.dark;
+            const host = diagnostic.controller;
+            host.sourcePath = "backup.gho";
+            host.cancelled = false;
+            diagnostic.offer();
+            tryVerify(() => diagnostic.visible);
+            wait(150);
+            if (diagnostic.ghostImage) {
+                diagnostic.paths = { ghost: "Ghost.exe", boot: "FreeDOS.img", output: "backup.vhd" };
+                const capacity = findChild(diagnostic, "imageCapacity");
+                const secret = findChild(diagnostic, "imagePassword");
+                const action = findChild(diagnostic, "imageImport");
+                verify(capacity && secret && action);
+                capacity.text = "128";
+                verify(action.enabled);
+                compare(secret.echoMode, TextInput.Password);
+                verify(TestFixture.screenshotReady(diagnostic.contentItem));
+                grabImage(diagnostic.contentItem).save("import-" + data.tag + ".png");
+                secret.text = "Sample";
+                action.clicked();
+                verify(diagnostic.importing);
+                compare(secret.text, "");
+                host.ghostStatus("restore");
+                compare(diagnostic.stage, "restore");
+                action.clicked();
+                verify(host.cancelled);
+                host.ghostStatus("failed");
+                compare(diagnostic.stage, "cancelled");
+                verify(!diagnostic.importing);
+            }
+            diagnostic.close();
+            host.sourcePath = "child.vhdx";
+            diagnostic.offer();
+            tryVerify(() => diagnostic.visible);
+            wait(150);
+            const parent = findChild(diagnostic, "selectParentDisk");
+            verify(parent && parent.visible);
+            verify(TestFixture.screenshotReady(diagnostic.contentItem));
+            grabImage(diagnostic.contentItem).save("parent-" + data.tag + ".png");
+            parent.clicked();
+            compare(host.selectedParent, "base.vhdx");
         }
         function test_entry_roles_data() {
             const rows = [];

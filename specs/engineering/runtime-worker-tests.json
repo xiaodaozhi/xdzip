@@ -1,10 +1,17 @@
 {
   "schema_version": 1,
   "profiles": {
-    "worker": "31 real-worker checks with bounded/generated or pinned small archives.",
+    "worker": "32 real-worker checks with bounded/generated or pinned small archives.",
     "large": "8 large streaming, creation, extraction and index checks, serial except for the optional pair of read-only RAR streams."
   },
   "cases": [
+    {
+      "name": "native_backend_tests::disk_interactive_preserves_partition_and_directory_ids",
+      "source": "crates/xdzip-runtime/src/native_backend_tests.rs",
+      "profile": "worker",
+      "prerequisites": [],
+      "timeout_seconds": 180
+    },
     {
       "name": "native_backend_tests::wim_interactive_session_expands_only_requested_images",
       "source": "crates/xdzip-runtime/src/native_backend_tests.rs",

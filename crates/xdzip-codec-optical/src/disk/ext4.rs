@@ -1,6 +1,16 @@
-//! Clean ext4 volumes with extent-mapped inodes. Never resolve links or replay a journal.
+//! Clean ext2/3/4 volumes with indirect blocks or extent-mapped inodes. Never resolve links or replay a journal.
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
+pub(super) fn kind(v: &mut Volume<'_, '_>) -> Result<&'static str> {
+    let flags = v.read(1024 + 92, 8)?;
+    Ok(if u32le(&flags, 4)? & (0x40 | 0x80 | 0x200 | 0x2000) != 0 {
+        "ext4"
+    } else if u32le(&flags, 0)? & 4 != 0 {
+        "ext3"
+    } else {
+        "ext2"
+    })
+}
 pub(super) fn probe(v: &mut Volume<'_, '_>) -> Result<bool> {
     Ok(v.size >= 2048 && v.read(1080, 2)? == [0x53, 0xef])
 }
@@ -46,6 +56,74 @@ impl Fs {
             return Err(Invalid);
         }
         Ok(b)
+    }
+    // The twelve direct pointers are followed by single, double and
+    // triple indirection. Skip an entire sparse subtree without iterating
+    // over its logical holes. Validate metadata before following a pointer.
+    fn classic(
+        &self,
+        v: &mut Volume<'_, '_>,
+        root: &[u8],
+        size: u64,
+    ) -> Result<Vec<(u64, u64, u64)>> {
+        let fan = self.unit / 4;
+        let count = size.div_ceil(self.unit);
+        if count > 12 + fan + fan.pow(2) + fan.pow(3) {
+            return Err(Invalid);
+        }
+        let mut stack = Vec::new();
+        let mut logical = 0;
+        for i in 0..15usize {
+            let depth = i.saturating_sub(11) as u32;
+            if logical < count {
+                stack.push((logical, depth, u64::from(u32le(root, 4 * i)?)));
+            }
+            logical += fan.pow(depth);
+        }
+        stack.reverse();
+        let mut seen = BTreeSet::new();
+        let mut spans: Vec<(u64, u64, u64)> = Vec::new();
+        while let Some((at, depth, block)) = stack.pop() {
+            if block == 0 {
+                continue;
+            }
+            if block >= self.blocks {
+                return Err(Invalid);
+            }
+            if depth == 0 {
+                let begin = at * self.unit;
+                let pos = block * self.unit;
+                let len = self.unit.min(size - begin);
+                if let Some((a, p, n)) = spans.last_mut()
+                    && *a + *n == begin
+                    && *p + *n == pos
+                {
+                    *n += len;
+                } else {
+                    if spans.len() >= 250_000 {
+                        return Err(Limit);
+                    }
+                    spans.push((begin, pos, len));
+                }
+            } else {
+                v.reader.check()?;
+                if !seen.insert(block) {
+                    return Err(Invalid);
+                }
+                if seen.len() > 16384 {
+                    return Err(Limit);
+                }
+                let table = v.read(block * self.unit, self.unit as usize)?;
+                let width = fan.pow(depth - 1);
+                for j in (0..fan.min((count - at).div_ceil(width))).rev() {
+                    let child = u32le(&table, j as usize * 4)?;
+                    if child != 0 {
+                        stack.push((at + j * width, depth - 1, u64::from(child)));
+                    }
+                }
+            }
+        }
+        Ok(spans)
     }
     fn ranges(
         &self,
@@ -120,7 +198,6 @@ pub(super) fn scan(v: &mut Volume<'_, '_>, prefix: String, out: &mut IndexBuilde
     if shift > 6
         || u16le(&s, 58)? & 3 != 1
         || features & !0x22c2 != 0
-        || features & 0x40 == 0
         || u32le(&s, 100)? & 0x200 != 0
     {
         return Err(Unsupported);
@@ -134,7 +211,11 @@ pub(super) fn scan(v: &mut Volume<'_, '_>, prefix: String, out: &mut IndexBuilde
             0
         };
     let desc = if wide { u16le(&s, 254)? as u64 } else { 32 };
-    let stride = u16le(&s, 88)? as u64;
+    let stride = if u32le(&s, 76)? == 0 {
+        128
+    } else {
+        u16le(&s, 88)? as u64
+    };
     let per = u32le(&s, 40)?;
     if blocks == 0
         || blocks > v.size / unit
@@ -154,10 +235,10 @@ pub(super) fn scan(v: &mut Volume<'_, '_>, prefix: String, out: &mut IndexBuilde
         inodes: u32le(&s, 0)?,
         tables: BTreeMap::new(),
     };
-    let mut todo = vec![(2, prefix, 0)];
+    let mut todo = std::collections::VecDeque::from([(2, prefix, 0)]);
     let mut seen = BTreeSet::new();
     let mut pending = 0usize;
-    while let Some((id, mut path, depth)) = todo.pop() {
+    while let Some((id, mut path, depth)) = todo.pop_front() {
         if depth > 256 || path.len() > 4096 {
             return Err(Limit);
         }
@@ -169,7 +250,7 @@ pub(super) fn scan(v: &mut Volume<'_, '_>, prefix: String, out: &mut IndexBuilde
         let flags = u32le(&b, 32)?;
         let special = !dir && mode != 0x8000
             || flags & 0x10000804 != 0
-            || (size != 0 && flags & 0x80000 == 0);
+            || (flags & 0x80000 != 0 && features & 0x40 == 0);
         if dir && (special || !seen.insert(id) || size == 0 || !size.is_multiple_of(unit)) {
             return Err(Unsupported);
         }
@@ -178,8 +259,13 @@ pub(super) fn scan(v: &mut Volume<'_, '_>, prefix: String, out: &mut IndexBuilde
         }
         let mut extents = vec![];
         let mut cursor = 0;
-        if !special && size > 0 {
-            for (at, pos, len) in fs.ranges(v, &b[40..100], size)? {
+        if !special && size > 0 && (!dir || out.descend(depth)) {
+            let ranges = if flags & 0x80000 != 0 {
+                fs.ranges(v, &b[40..100], size)?
+            } else {
+                fs.classic(v, &b[40..100], size)?
+            };
+            for (at, pos, len) in ranges {
                 if dir {
                     if at != cursor {
                         return Err(Invalid);
@@ -198,7 +284,15 @@ pub(super) fn scan(v: &mut Volume<'_, '_>, prefix: String, out: &mut IndexBuilde
                             if ino == 0 {
                                 continue;
                             }
-                            let raw = span(row, 8, row[6] as usize)?;
+                            let length = if features & 2 != 0 {
+                                row[6] as usize
+                            } else {
+                                u16le(row, 6)? as usize
+                            };
+                            if length == 0 || length > 255 {
+                                return Err(Invalid);
+                            }
+                            let raw = span(row, 8, length)?;
                             if raw == b"." || raw == b".." {
                                 continue;
                             }
@@ -208,10 +302,12 @@ pub(super) fn scan(v: &mut Volume<'_, '_>, prefix: String, out: &mut IndexBuilde
                                     .to_owned(),
                             )?;
                             pending += path.len() + name.len();
-                            if pending > 48 << 20 || todo.len() >= 250_000 {
+                            if pending > 48 << 20
+                                || todo.len() >= xdzip_codec_api::MAX_INDEX_ENTRIES
+                            {
                                 return Err(Limit);
                             }
-                            todo.push((ino, format!("{path}{name}"), depth + 1));
+                            todo.push_back((ino, format!("{path}{name}"), depth + 1));
                         }
                     }
                 } else {

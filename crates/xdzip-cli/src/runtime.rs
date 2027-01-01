@@ -44,7 +44,7 @@ impl Runtime {
         let (client, mut receiver) = if catalog_only {
             service::start_catalog()
         } else {
-            service::start()
+            service::start_complete()
         }?;
         let (tx, events) = mpsc::sync_channel(4);
         let join = thread::spawn(move || {

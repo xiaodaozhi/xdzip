@@ -17,11 +17,11 @@ WIM und SWM ohne Komprimierung, mit XPRESS/LZX in 32-KiB-Blöcken oder LZMS sowi
 
 **VHD, VHDX, GHO**
 
-Feste, dynamische und differenzierende VHD/VHDX mit FAT, exFAT, NTFS (LZNT1) oder sauber ausgehängtem ext4 mit Extents. Experimentelle GHO/GHS-Sektorströme. Liest FAT- und NTFS-Dateieinträge einer oder mehrerer Partitionen aus Ghost 11.5.1, unkomprimiert, schnell oder hoch komprimiert, einschließlich GHS-Teilen.
+Feste, dynamische und differenzierende VHD/VHDX mit FAT, exFAT, NTFS (LZNT1) oder sauber ausgehängtem ext2, ext3 oder ext4. Experimentelle GHO/GHS-Sektorströme. Liest FAT- und NTFS-Dateieinträge einer oder mehrerer Partitionen aus Ghost 11.5.1, unkomprimiert, schnell oder hoch komprimiert, einschließlich GHS-Teilen.
 
-Öffnen Sie `disk.gho` neben `disk001.ghs` oder `disk0001.ghs`. FAT-Kurznamen verwenden GBK, ersatzweise CP437. Die Attributspalte zeigt Imagedetails. Verwenden Sie `disk.parent.vhdx` oder geben Sie mit `XDZIP_VHD_PARENT` einen Dateinamen im selben Ordner an. Sonst werden bis zu 1024 Dateien dort auf eine eindeutige übergeordnete ID geprüft. Auch für VHD gelten maximal 1024 Ebenen. Die VHDX-Protokollwiedergabe kann nur die Ansicht im Speicher erweitern.
+Öffnen Sie `disk.gho` neben `disk001.ghs` oder `disk0001.ghs`. FAT-Kurznamen verwenden GBK, ersatzweise CP437. Die Attributspalte zeigt Imagedetails. Verwenden Sie `disk.parent.vhdx` oder geben Sie mit `XDZIP_VHD_PARENT` einen Dateinamen im selben Ordner an. Sonst werden bis zu 1024 Dateien dort auf eine eindeutige übergeordnete ID geprüft. Auch für VHD gelten maximal 1024 Ebenen. Die VHDX-Protokollwiedergabe kann nur die Ansicht im Speicher erweitern. Die Diagnose erlaubt eine externe Basisdatei mit absolutem Pfad. Die automatische Suche bleibt lokal und jede ID wird geprüft. Für mehrere Ebenen dient `XDZIP_VHD_PARENTS` in Kettenreihenfolge mit dem Pfadlistentrenner des Systems. VHD und VHDX laden Ordner bei Bedarf. Bei einem defekten Dateisystem können andere Partitionen lesbar bleiben. Prüfen Sie das ganze Abbild.
 
-Das optionale Importskript für kennwortgeschützte Abbilder benötigt eine eigene DOS-Ghost-Lizenz und ein FreeDOS-1.3-Startdiskettenabbild. Geben Sie das Kennwort auf Anfrage ein und öffnen Sie die neue unverschlüsselte VHD in XDZip. Direkte Entschlüsselung ist nicht verfügbar.
+Das optionale Importskript für kennwortgeschützte Abbilder benötigt eine eigene DOS-Ghost-Lizenz und ein FreeDOS-1.3-Startdiskettenabbild. Geben Sie das Kennwort auf Anfrage ein und öffnen Sie die neue unverschlüsselte VHD in XDZip. Direkte Entschlüsselung ist nicht verfügbar. Unter Linux und Windows mit WSL2 ist der Import auch über die Diagnose möglich. Ab insgesamt 4 GiB ist NTFS-3G erforderlich. Das temporäre Laufwerk muss mit Reserve kleiner als 2 TiB sein.
 
 Linux / WSL2, Python 3.10+, QEMU x86, mtools, dosfstools. Ghost 11.5.1 DOS, FreeDOS 1.3.
 
@@ -29,9 +29,9 @@ Linux / WSL2, Python 3.10+, QEMU x86, mtools, dosfstools. Ghost 11.5.1 DOS, Free
 python3 scripts/import-ghost.py disk.gho new.vhd --size-mib 4096 --protected --boot boot.img --ghost GHOST.EXE
 ```
 
-Geben Sie die Kapazität des Datenträgers oder der Partition in MiB mit `--size-mib` an. Für Partition 2 im NTFS-Format ergänzen Sie `--partition 2 --partition-type ntfs`. Geben Sie Folgeteile der Reihe nach mit `--span` an. Jede Quelldatei muss kleiner als 4 GiB sein. Reservieren Sie privaten temporären Speicher und verwenden Sie einen vertrauenswürdigen Zielordner mit Unterstützung für Hardlinks.
+Geben Sie die Kapazität des Datenträgers oder der Partition in MiB mit `--size-mib` an. Für Partition 2 im NTFS-Format ergänzen Sie `--partition 2 --partition-type ntfs`. Geben Sie Folgeteile der Reihe nach mit `--span` an. Reservieren Sie privaten temporären Speicher und verwenden Sie einen vertrauenswürdigen Zielordner mit Unterstützung für Hardlinks.
 
-Bei VHD, VHDX und Ghost umfasst der Index bis zu 250.000 Einträge und liest bis zu 512 MiB Metadaten. Die NTFS-Masterdateitabelle wird seitenweise bis 384 MiB gelesen. Auswahlgrenzen gelten weiterhin. WIM-Ressourcen werden mit SHA-1 geprüft. Kein Einhängen oder Zurückschreiben.
+Bei VHD, VHDX und Ghost umfasst der Index bis zu 1.000.000 Einträge und liest bis zu 512 MiB Metadaten. Die NTFS-Masterdateitabelle wird seitenweise bis 384 MiB gelesen. Auswahlgrenzen gelten weiterhin. WIM-Ressourcen werden mit SHA-1 geprüft. Kein Einhängen oder Zurückschreiben.
 
 <a name="xdzip-compound-file-and-msi"></a>
 

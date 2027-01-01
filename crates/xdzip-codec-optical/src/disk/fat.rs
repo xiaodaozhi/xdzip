@@ -147,8 +147,11 @@ pub(super) fn scan(
         used: BTreeSet::new(),
     };
     let first = if bits == 28 { u32le(b, 44)? } else { 0 };
-    let mut todo = vec![(prefix, first, 0)];
-    while let Some((prefix, id, depth)) = todo.pop() {
+    let mut todo = std::collections::VecDeque::from([(prefix, first, 0)]);
+    while let Some((prefix, id, depth)) = todo.pop_front() {
+        if !out.descend(depth) {
+            continue;
+        }
         if depth > 256 || prefix.len() > 4096 {
             return Err(Limit);
         }
@@ -195,7 +198,7 @@ pub(super) fn scan(
             let mut extents = vec![];
             if dir {
                 name.push('/');
-                todo.push((name.clone(), cluster, depth + 1));
+                todo.push_back((name.clone(), cluster, depth + 1));
             } else if size > 0 {
                 let mut left = size;
                 for (p, n) in fat.chain(cluster, size)? {

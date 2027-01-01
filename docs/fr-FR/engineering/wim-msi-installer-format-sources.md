@@ -17,11 +17,11 @@ WIM et SWM sans compression, XPRESS/LZX par blocs de 32 Kio ou LZMS et ESD avec 
 
 **VHD, VHDX, GHO**
 
-VHD/VHDX fixes, dynamiques et différentiels avec FAT, exFAT, NTFS (LZNT1) ou ext4 à extents démonté proprement. Flux de secteurs GHO/GHS expérimentaux. Lecture des fichiers FAT et NTFS d’une ou plusieurs partitions Ghost 11.5.1 sans compression ou avec compression rapide ou élevée, y compris les volumes GHS.
+VHD/VHDX fixes, dynamiques et différentiels avec FAT, exFAT, NTFS (LZNT1) ou ext2, ext3 ou ext4 démonté proprement. Flux de secteurs GHO/GHS expérimentaux. Lecture des fichiers FAT et NTFS d’une ou plusieurs partitions Ghost 11.5.1 sans compression ou avec compression rapide ou élevée, y compris les volumes GHS.
 
-Ouvrez `disk.gho` à côté de `disk001.ghs` ou `disk0001.ghs`. Les noms courts FAT utilisent GBK puis CP437 en cas d’échec. La colonne des attributs indique les détails de l’image. Utilisez `disk.parent.vhdx` ou indiquez dans `XDZIP_VHD_PARENT` le nom du fichier parent du même dossier. Sinon, XDZip cherche un identifiant unique parmi 1024 fichiers au maximum dans ce dossier. Même règle pour VHD, avec 1024 niveaux au maximum. La relecture du journal VHDX peut étendre uniquement la vue en mémoire.
+Ouvrez `disk.gho` à côté de `disk001.ghs` ou `disk0001.ghs`. Les noms courts FAT utilisent GBK puis CP437 en cas d’échec. La colonne des attributs indique les détails de l’image. Utilisez `disk.parent.vhdx` ou indiquez dans `XDZIP_VHD_PARENT` le nom du fichier parent du même dossier. Sinon, XDZip cherche un identifiant unique parmi 1024 fichiers au maximum dans ce dossier. Même règle pour VHD, avec 1024 niveaux au maximum. La relecture du journal VHDX peut étendre uniquement la vue en mémoire. Le diagnostic permet de choisir un disque parent externe par chemin absolu. La recherche automatique reste locale et chaque identifiant est vérifié. Pour plusieurs niveaux, utilisez `XDZIP_VHD_PARENTS` dans l’ordre avec le séparateur de chemins du système. VHD et VHDX chargent les dossiers à la demande. Si un système de fichiers est endommagé, les autres partitions peuvent rester lisibles. Testez toute l’image.
 
-Pour une image protégée par mot de passe, utilisez le script facultatif avec votre copie sous licence de Ghost pour DOS et une disquette de démarrage FreeDOS 1.3. Saisissez le mot de passe à l’invite et ouvrez le nouveau VHD non chiffré dans XDZip. Le déchiffrement direct est indisponible.
+Pour une image protégée par mot de passe, utilisez le script facultatif avec votre copie sous licence de Ghost pour DOS et une disquette de démarrage FreeDOS 1.3. Saisissez le mot de passe à l’invite et ouvrez le nouveau VHD non chiffré dans XDZip. Le déchiffrement direct est indisponible. L’import est aussi accessible par le diagnostic sous Linux ou Windows avec WSL2. À partir de 4 Gio au total, NTFS-3G est requis. Le disque temporaire avec sa réserve doit rester sous 2 Tio.
 
 Linux / WSL2, Python 3.10+, QEMU x86, mtools, dosfstools. Ghost 11.5.1 DOS, FreeDOS 1.3.
 
@@ -29,9 +29,9 @@ Linux / WSL2, Python 3.10+, QEMU x86, mtools, dosfstools. Ghost 11.5.1 DOS, Free
 python3 scripts/import-ghost.py disk.gho new.vhd --size-mib 4096 --protected --boot boot.img --ghost GHOST.EXE
 ```
 
-Indiquez la capacité du disque ou de la partition en Mio avec `--size-mib`. Pour la deuxième partition au format NTFS, ajoutez `--partition 2 --partition-type ntfs`. Ajoutez les volumes dans l’ordre avec `--span`. Chaque fichier source doit faire moins de 4 Gio. Prévoyez un espace temporaire privé et un dossier de sortie fiable acceptant les liens physiques.
+Indiquez la capacité du disque ou de la partition en Mio avec `--size-mib`. Pour la deuxième partition au format NTFS, ajoutez `--partition 2 --partition-type ntfs`. Ajoutez les volumes dans l’ordre avec `--span`. Prévoyez un espace temporaire privé et un dossier de sortie fiable acceptant les liens physiques.
 
-Pour VHD, VHDX et Ghost, l’index accepte 250 000 entrées et lit au plus 512 Mio de métadonnées. La table principale NTFS est lue par pages jusqu’à 384 Mio. Les limites de sélection restent en vigueur. Les ressources WIM sont vérifiées par SHA-1. Sans montage ni écriture.
+Pour VHD, VHDX et Ghost, l’index accepte 1 000 000 entrées et lit au plus 512 Mio de métadonnées. La table principale NTFS est lue par pages jusqu’à 384 Mio. Les limites de sélection restent en vigueur. Les ressources WIM sont vérifiées par SHA-1. Sans montage ni écriture.
 
 <a name="xdzip-compound-file-and-msi"></a>
 

@@ -285,6 +285,13 @@ pub enum Command {
     DiagnoseVolumes(String),
     /// Like Open, but report damaged_zip for a failed ZIP index eligible for a recovery offer.
     OpenWithRecoveryHint(String),
+    /// User-selected absolute parent. Image locators never populate this field.
+    OpenWithParent {
+        /// Child disk selected by the user.
+        path: String,
+        /// Explicitly authorized parent. Identity checks still apply.
+        parent: String,
+    },
     /// Open a private, single-volume update package using the publisher-bound digest.
     OpenVerifiedArchive {
         /// Absolute pathname in the installer cache.
@@ -567,6 +574,7 @@ impl Command {
                 password,
                 encoding,
             } => path.len() + password.bytes() + encoding.as_ref().map_or(0, String::len),
+            Self::OpenWithParent { path, parent } => path.len() + parent.len(),
             Self::OpenWithFilenameEncoding { path, encoding } => path.len() + encoding.len(),
             Self::OpenVerifiedArchive { path, sha256, .. } => path.len() + sha256.len(),
             Self::Browse {
@@ -728,6 +736,9 @@ impl Command {
             | Self::OpenWithFilenameEncoding { path, .. } => {
                 !path.is_empty() && path.len() <= 4096 && !path.contains('\0')
             }
+            Self::OpenWithParent { path, parent } => [path, parent]
+                .iter()
+                .all(|s| s.len() <= 4096 && !s.contains('\0') && Path::new(s).is_absolute()),
             Self::OpenVerifiedArchive { path, size, sha256 } => {
                 path.len() <= 4096
                     && !path.contains('\0')
@@ -1200,18 +1211,22 @@ pub struct Receiver {
 
 /// Start one product worker and return independently owned command and receive handles.
 pub fn start() -> std::io::Result<(Client, Receiver)> {
-    start_worker(false)
+    start_worker(false, false)
+}
+/// CLI selection IDs must use the same complete order as CLI listing.
+pub fn start_complete() -> std::io::Result<(Client, Receiver)> {
+    start_worker(false, true)
 }
 
 /// Start a read-only physical catalog and check session without navigation models.
 pub fn start_catalog() -> std::io::Result<(Client, Receiver)> {
-    start_worker(true)
+    start_worker(true, false)
 }
 fn nested_fits(depth: usize, retained: u64, next: u64) -> bool {
     depth < 8 && retained.saturating_add(next) <= crate::extraction::MAX_FILE_BYTES
 }
 
-fn start_worker(catalog_only: bool) -> std::io::Result<(Client, Receiver)> {
+fn start_worker(catalog_only: bool, complete: bool) -> std::io::Result<(Client, Receiver)> {
     let snapshots = Arc::new(Mutex::new(vec![None::<Archive>]));
     let handle = Arc::downgrade(&snapshots);
     let mut active = 0;
@@ -1250,6 +1265,7 @@ fn start_worker(catalog_only: bool) -> std::io::Result<(Client, Receiver)> {
                     command,
                     Command::Open(_)
                         | Command::OpenWithRecoveryHint(_)
+                        | Command::OpenWithParent { .. }
                         | Command::OpenWithPassword { .. }
                         | Command::OpenWithFilenameEncoding { .. }
                         | Command::OpenVerifiedArchive { .. }
@@ -1327,6 +1343,7 @@ fn start_worker(catalog_only: bool) -> std::io::Result<(Client, Receiver)> {
             }
             Command::Open(_)
             | Command::OpenWithRecoveryHint(_)
+            | Command::OpenWithParent { .. }
             | Command::OpenVerifiedArchive { .. }
             | Command::OpenWithPassword { .. }
             | Command::OpenWithFilenameEncoding { .. } => {
@@ -1354,7 +1371,7 @@ fn start_worker(catalog_only: bool) -> std::io::Result<(Client, Receiver)> {
             command,
             control,
             shared,
-            catalog_only,
+            (catalog_only, complete),
             input_selection,
         );
         if let Some(prior) = prior_view {
@@ -1837,7 +1854,7 @@ fn execute(
     command: Command,
     control: &Cancellation,
     shared: &Arc<Shared>,
-    catalog_only: bool,
+    (catalog_only, complete): (bool, bool),
     input_selection: InputSelection,
 ) -> Result<Payload, &'static str> {
     let fail = scan_error;
@@ -2525,12 +2542,24 @@ fn execute(
             Command::OpenNested { .. } => return Err("invalid_command"),
             opening @ (Command::Open(_)
             | Command::OpenWithRecoveryHint(_)
+            | Command::OpenWithParent { .. }
             | Command::OpenWithPassword { .. }
             | Command::OpenWithFilenameEncoding { .. }
             | Command::OpenVerifiedArchive { .. }) => {
                 *archive = None;
                 let request_hint = matches!(opening, Command::OpenWithRecoveryHint(_));
+                let mut mode = if catalog_only {
+                    crate::ScanMode::Catalog
+                } else if complete {
+                    crate::ScanMode::Complete
+                } else {
+                    crate::ScanMode::Interactive
+                };
                 let (path, password, verification, encoding) = match opening {
+                    Command::OpenWithParent { path, parent } => {
+                        mode = crate::ScanMode::Parent(parent);
+                        (path, None, None, None)
+                    }
                     Command::Open(path) | Command::OpenWithRecoveryHint(path) => {
                         (path, None, None, None)
                     }
@@ -2559,11 +2588,7 @@ fn execute(
                     Path::new(&path),
                     control,
                     password,
-                    if catalog_only {
-                        crate::ScanMode::Catalog
-                    } else {
-                        crate::ScanMode::Interactive
-                    },
+                    mode,
                     verification
                         .as_ref()
                         .map(|(size, digest)| (*size, digest.as_str())),

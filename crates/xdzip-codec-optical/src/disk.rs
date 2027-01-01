@@ -294,6 +294,7 @@ pub(super) fn scan(
     limits: ScanLimits,
 ) -> Result<Index> {
     let mut out = IndexBuilder::new(format, limits);
+    out.disk_window(reader.wim_images())?;
     if format == Format::Gho {
         let header = reader.read_at(0, 512)?;
         if header[8..10] == [1, 1] {
@@ -400,49 +401,73 @@ fn scan_disk(
     if number.is_some() && parts.len() != 1 {
         return Err(Unsupported);
     }
+    let multiple = parts.len() > 1;
     for (id, a, b) in parts {
+        out.window.ordinal += 1;
+        if out.window.selected != 0 && out.window.ordinal != out.window.selected {
+            continue;
+        }
         let id = number.unwrap_or(id);
         vol.start = a * disk.sector;
         vol.size = (b - a) * disk.sector;
         let bs = vol.read(0, 512)?;
         let mut kind = is_fs(&bs);
         if kind.is_none() && ext4::probe(&mut vol)? {
-            kind = Some("ext4");
+            kind = Some(ext4::kind(&mut vol)?);
         }
         let name = format!("{id} - {}/", kind.unwrap_or("Unsupported"));
-        out.push(Node {
-            name: name.as_bytes().to_vec(),
-            directory: true,
-            link: false,
-            special: kind.is_none(),
-            size: 0,
-            modified_dos: 0,
-            extents: vec![],
-        })?;
-        out.describe(format!(
-            "#{id} / {} / {} B / LBA {} / {} B / {} × {depth}",
-            kind.unwrap_or("?"),
-            vol.size,
-            a,
-            disk.sector,
-            if disk.ghost.is_empty() {
-                if !parents.is_empty() {
-                    "Diff"
-                } else if disk.fixed {
-                    "Fixed"
+        if out.window.selected == 0 {
+            out.push(Node {
+                name: name.as_bytes().to_vec(),
+                directory: true,
+                link: false,
+                special: kind.is_none(),
+                size: 0,
+                modified_dos: 0,
+                extents: vec![],
+            })?;
+            out.describe(format!(
+                "#{id} / {} / {} B / LBA {} / {} B / {} × {depth}{}",
+                kind.unwrap_or("?"),
+                vol.size,
+                a,
+                disk.sector,
+                if disk.ghost.is_empty() {
+                    if !parents.is_empty() {
+                        "Diff"
+                    } else if disk.fixed {
+                        "Fixed"
+                    } else {
+                        "Dynamic"
+                    }
                 } else {
-                    "Dynamic"
+                    "Ghost"
+                },
+                if vol.reader.patches.is_empty() {
+                    ""
+                } else {
+                    " / Log replay"
                 }
-            } else {
-                "Ghost"
+            ))?;
+        }
+        if out.window.roots {
+            continue;
+        }
+        let checkpoint = out.checkpoint();
+        let result = match kind {
+            Some("ext2" | "ext3" | "ext4") => ext4::scan(&mut vol, name, out),
+            Some("exFAT") => exfat::scan(&mut vol, &bs, name, out),
+            Some("FAT") => fat::scan(&mut vol, &bs, name, out),
+            Some("NTFS") => ntfs::scan(&mut vol, &bs, name, out),
+            _ => Ok(()),
+        };
+        match result {
+            // Only a validated partition table provides an independent boundary.
+            // Never downgrade cancellation, I/O or exhausted budgets.
+            Err(Invalid | Unsupported) if multiple && out.window.selected == 0 => {
+                out.damaged(checkpoint)?
             }
-        ))?;
-        match kind {
-            Some("ext4") => ext4::scan(&mut vol, name, out)?,
-            Some("exFAT") => exfat::scan(&mut vol, &bs, name, out)?,
-            Some("FAT") => fat::scan(&mut vol, &bs, name, out)?,
-            Some("NTFS") => ntfs::scan(&mut vol, &bs, name, out)?,
-            _ => {}
+            other => other?,
         }
     }
     Ok(())

@@ -533,6 +533,33 @@ fn exfat_contiguous_entry_needs_a_valid_set_checksum() {
     failed(Format::Vhd, &bytes);
 }
 #[test]
+fn independent_partition_damage_preserves_the_healthy_file() {
+    let mut data = vec![0u8; 33 * 512];
+    data[510..512].copy_from_slice(&[85, 170]);
+    for (slot, first) in [(446, 1), (462, 17)] {
+        data[slot + 4] = 1;
+        data[slot + 8] = first;
+        data[slot + 12] = 16;
+        let start = usize::from(first) * 512;
+        data[start..start + 8192].copy_from_slice(&fat());
+    }
+    data[17 * 512 + 13] = 0;
+    let disk = fixed_disk(data);
+    let rows = OpticalCodec {
+        format: Format::Vhd,
+    }
+    .scan(
+        &mut Cursor::new(&disk),
+        &Cancellation::default(),
+        ScanLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(rows.len(), 3);
+    assert!(rows[2].warning);
+    assert_read(Format::Vhd, &disk, "1 - FAT/FILE.TXT");
+}
+
+#[test]
 fn ext4_extents_do_not_escape_the_partition() {
     let mut b = vec![0u8; 32 * 1024];
     let s = &mut b[1024..2048];
@@ -560,6 +587,22 @@ fn ext4_extents_do_not_escape_the_partition() {
     b[9216..9222].copy_from_slice(b"sample");
     let mut bytes = fixed_disk(b);
     assert_read(Format::Vhd, &bytes, "1 - ext4/A");
+    for (journal, features, name) in [(0, 2, "ext2"), (4, 2, "ext3"), (4, 0x42, "ext4")] {
+        let mut classic = bytes.clone();
+        classic[1024 + 92] = journal;
+        classic[1024 + 96] = features;
+        let inode = 4096 + 11 * 128;
+        for (offset, block) in [(4096 + 128, 8), (inode, 9)] {
+            classic[offset + 34] = 0;
+            classic[offset + 40..offset + 100].fill(0);
+            classic[offset + 40] = block;
+        }
+        assert_read(Format::Vhd, &classic, &format!("1 - {name}/A"));
+        // A single indirect pointer outside the partition must never reach the footer.
+        put64(&mut classic, inode + 4, 13 * 1024);
+        classic[inode + 88] = 32;
+        failed(Format::Vhd, &classic);
+    }
     bytes[4096 + 11 * 128 + 60] = 32;
     failed(Format::Vhd, &bytes);
 }

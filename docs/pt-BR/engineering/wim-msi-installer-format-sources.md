@@ -17,11 +17,11 @@ WIM e SWM sem compressão, com XPRESS/LZX em blocos de 32 KiB ou LZMS e ESD com 
 
 **VHD, VHDX, GHO**
 
-VHD/VHDX fixos, dinâmicos e diferenciais com FAT, exFAT, NTFS (LZNT1) ou ext4 com extensões e desmontagem limpa. Fluxos de setores GHO/GHS experimentais. Lê arquivos FAT e NTFS de uma ou várias partições do Ghost 11.5.1 sem compactação ou com compactação rápida ou alta, inclusive volumes GHS.
+VHD/VHDX fixos, dinâmicos e diferenciais com FAT, exFAT, NTFS (LZNT1) ou ext2, ext3 ou ext4 e desmontagem limpa. Fluxos de setores GHO/GHS experimentais. Lê arquivos FAT e NTFS de uma ou várias partições do Ghost 11.5.1 sem compactação ou com compactação rápida ou alta, inclusive volumes GHS.
 
-Abra `disk.gho` ao lado de `disk001.ghs` ou `disk0001.ghs`. Nomes curtos FAT usam GBK e, em caso de falha, CP437. A coluna de atributos mostra detalhes da imagem. Use `disk.parent.vhdx` ou informe em `XDZIP_VHD_PARENT` o nome do arquivo pai na mesma pasta. Caso contrário, o XDZip procura um ID correspondente único em até 1024 arquivos da pasta. A regra também vale para VHD, com até 1024 níveis. A reprodução do log VHDX pode expandir apenas a visualização em memória.
+Abra `disk.gho` ao lado de `disk001.ghs` ou `disk0001.ghs`. Nomes curtos FAT usam GBK e, em caso de falha, CP437. A coluna de atributos mostra detalhes da imagem. Use `disk.parent.vhdx` ou informe em `XDZIP_VHD_PARENT` o nome do arquivo pai na mesma pasta. Caso contrário, o XDZip procura um ID correspondente único em até 1024 arquivos da pasta. A regra também vale para VHD, com até 1024 níveis. A reprodução do log VHDX pode expandir apenas a visualização em memória. O diagnóstico permite selecionar um disco pai externo por caminho absoluto. A busca automática é local e cada ID é verificado. Para vários níveis use `XDZIP_VHD_PARENTS` em ordem com o separador de caminhos do sistema. VHD e VHDX carregam pastas sob demanda. Se um sistema de arquivos falhar, outras partições podem permanecer acessíveis. Teste a imagem inteira.
 
-Para imagens protegidas por senha, use o script opcional com sua cópia licenciada do Ghost para DOS e um disquete de inicialização do FreeDOS 1.3. Digite a senha quando solicitado e abra o novo VHD não criptografado no XDZip. Não há descriptografia direta.
+Para imagens protegidas por senha, use o script opcional com sua cópia licenciada do Ghost para DOS e um disquete de inicialização do FreeDOS 1.3. Digite a senha quando solicitado e abra o novo VHD não criptografado no XDZip. Não há descriptografia direta. Também é possível importar pelo diagnóstico no Linux ou Windows com WSL2. A partir de 4 GiB no total é necessário NTFS-3G. O disco temporário com a reserva deve ficar abaixo de 2 TiB.
 
 Linux / WSL2, Python 3.10+, QEMU x86, mtools, dosfstools. Ghost 11.5.1 DOS, FreeDOS 1.3.
 
@@ -29,9 +29,9 @@ Linux / WSL2, Python 3.10+, QEMU x86, mtools, dosfstools. Ghost 11.5.1 DOS, Free
 python3 scripts/import-ghost.py disk.gho new.vhd --size-mib 4096 --protected --boot boot.img --ghost GHOST.EXE
 ```
 
-Informe a capacidade do disco ou da partição em MiB com `--size-mib`. Para a partição 2 em NTFS, adicione `--partition 2 --partition-type ntfs`. Indique os volumes em ordem com `--span`. Cada arquivo de entrada deve ter menos de 4 GiB. Reserve espaço temporário privado e uma pasta de saída confiável com suporte a links físicos.
+Informe a capacidade do disco ou da partição em MiB com `--size-mib`. Para a partição 2 em NTFS, adicione `--partition 2 --partition-type ntfs`. Indique os volumes em ordem com `--span`. Reserve espaço temporário privado e uma pasta de saída confiável com suporte a links físicos.
 
-Em VHD, VHDX e Ghost, o índice aceita até 250 mil entradas e lê até 512 MiB de metadados. A tabela mestra NTFS é lida por páginas até 384 MiB. Os limites de seleção permanecem. Os recursos WIM são verificados com SHA-1. Sem montagem nem gravação na origem.
+Em VHD, VHDX e Ghost, o índice aceita até 1 milhão de entradas e lê até 512 MiB de metadados. A tabela mestra NTFS é lida por páginas até 384 MiB. Os limites de seleção permanecem. Os recursos WIM são verificados com SHA-1. Sem montagem nem gravação na origem.
 
 <a name="xdzip-compound-file-and-msi"></a>
 

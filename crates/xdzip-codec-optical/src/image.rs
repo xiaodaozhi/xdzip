@@ -49,7 +49,20 @@ pub(crate) struct ImageReader<'a> {
     pub(crate) patches: std::collections::BTreeMap<u64, Vec<u8>>,
 }
 
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Window {
+    pub roots: bool,
+    pub selected: u32,
+    pub depth: Option<u32>,
+    pub ordinal: u32,
+    paging: bool,
+    skip: usize,
+    visited: usize,
+    omitted: bool,
+    pub hide_files: bool,
+}
 pub(crate) struct IndexBuilder {
+    pub window: Window,
     format: Format,
     limits: ScanLimits,
     records: Vec<Record>,
@@ -249,6 +262,7 @@ impl IndexBuilder {
         Self {
             format,
             limits,
+            window: Window::default(),
             records: Vec::new(),
             names: 0,
             display: 0,
@@ -256,10 +270,52 @@ impl IndexBuilder {
             inline: 0,
         }
     }
+    pub(crate) fn disk_window(&mut self, request: Option<&[u32]>) -> Result<(), ScanError> {
+        match request {
+            None => {}
+            Some([]) => self.window.roots = true,
+            Some(&[0, id, skip, mode])
+                if id <= 128
+                    && mode <= 257
+                    && skip as usize <= xdzip_codec_api::MAX_INDEX_ENTRIES =>
+            {
+                self.window.paging = true;
+                self.window.skip = skip as usize;
+                self.window.selected = id;
+                self.window.depth = mode.checked_sub(1).filter(|&n| n > 0);
+            }
+            _ => return Err(ScanError::Invalid),
+        }
+        Ok(())
+    }
+    pub(crate) fn descend(&self, depth: u32) -> bool {
+        self.window.depth.is_none_or(|limit| depth < limit)
+    }
+    pub(crate) fn checkpoint(&self) -> (usize, Window) {
+        (self.records.len(), self.window)
+    }
+    pub(crate) fn damaged(&mut self, checkpoint: (usize, Window)) -> Result<(), ScanError> {
+        self.records.truncate(checkpoint.0);
+        self.window = checkpoint.1;
+        if !self.window.omitted {
+            let entry = &mut self.records.last_mut().ok_or(ScanError::Invalid)?.entry;
+            entry.warning = true;
+            if let Some(text) = &mut entry.details.attributes {
+                if text.len() > 118 {
+                    text.clear();
+                }
+                text.push_str(" / Damaged");
+            }
+        }
+        Ok(())
+    }
     pub(crate) fn push(&mut self, node: Node) -> Result<(), ScanError> {
         self.push_with_origin(node, false)
     }
     pub(crate) fn describe(&mut self, text: String) -> Result<(), ScanError> {
+        if self.window.omitted || self.window.hide_files {
+            return Ok(());
+        }
         if text.len() > 128 {
             return Err(ScanError::Limit);
         }
@@ -275,6 +331,14 @@ impl IndexBuilder {
         self.push_with_origin(node, true)
     }
     fn push_with_origin(&mut self, node: Node, unlabelled_name: bool) -> Result<(), ScanError> {
+        if self.window.paging {
+            self.window.visited += 1;
+            self.window.omitted = self.window.visited <= self.window.skip
+                || self.records.len() >= xdzip_codec_api::MAX_ENTRIES;
+            if self.window.omitted {
+                return Ok(());
+            }
+        }
         if self.records.len()
             >= self
                 .limits
@@ -372,8 +436,13 @@ impl IndexBuilder {
         Ok(())
     }
     pub(crate) fn push_ghost(&mut self, node: Node, crc: Option<u32>) -> Result<(), ScanError> {
+        if self.window.hide_files {
+            return Ok(());
+        }
         self.push(node)?;
-        self.records.last_mut().ok_or(ScanError::Invalid)?.ghost_crc = crc;
+        if !self.window.omitted {
+            self.records.last_mut().ok_or(ScanError::Invalid)?.ghost_crc = crc;
+        }
         Ok(())
     }
     pub(crate) fn finish(self) -> Index {

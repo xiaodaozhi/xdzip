@@ -731,6 +731,8 @@ impl CommandClient {
         use service::{Command, Rejection};
         let max_text = if command.kind == ffi::CommandKind::Discover {
             1024 * 1024
+        } else if command.kind == ffi::CommandKind::Open {
+            4096
         } else if command.kind == ffi::CommandKind::SaveArchiveComment {
             service::MAX_ARCHIVE_COMMENT_BYTES
         } else {
@@ -1111,6 +1113,10 @@ impl CommandClient {
                 directory: command.directory,
                 sort: command.sort,
                 generation: command.generation,
+            },
+            ffi::CommandKind::Open if !command.text.is_empty() => Command::OpenWithParent {
+                path: command.path,
+                parent: command.text,
             },
             ffi::CommandKind::Open => Command::OpenWithRecoveryHint(command.path),
             ffi::CommandKind::OpenWithPassword => Command::OpenWithPassword {

@@ -17,11 +17,11 @@ WIM 및 SWM의 무압축, 32 KiB 단위 XPRESS/LZX, LZMS와 하나의 LZMS 솔�
 
 **VHD, VHDX, GHO**
 
-고정, 동적, 차등 VHD/VHDX의 FAT, exFAT, NTFS(LZNT1 포함)와 정상적으로 마운트 해제된 익스텐트 기반 ext4를 지원합니다. GHO/GHS 섹터 스트림은 실험적입니다. Ghost 11.5.1 단일 및 다중 파티션 FAT 및 NTFS 파일 레코드의 무압축, 고속 압축, 고압축 및 GHS 분할을 지원합니다.
+고정, 동적, 차등 VHD/VHDX의 FAT, exFAT, NTFS(LZNT1 포함)와 정상적으로 마운트 해제된 ext2, ext3, ext4를 지원합니다. GHO/GHS 섹터 스트림은 실험적입니다. Ghost 11.5.1 단일 및 다중 파티션 FAT 및 NTFS 파일 레코드의 무압축, 고속 압축, 고압축 및 GHS 분할을 지원합니다.
 
-`disk001.ghs` 또는 `disk0001.ghs`와 같은 폴더에서 `disk.gho`를 엽니다. FAT 짧은 이름에는 GBK를 먼저 적용하고 실패하면 CP437을 사용합니다. 속성 열에 이미지 정보가 표시됩니다. 부모 디스크는 `disk.parent.vhdx`를 사용하거나 `XDZIP_VHD_PARENT`에 같은 폴더의 파일 이름을 지정합니다. 지정하지 않으면 같은 폴더에서 최대 1024개를 확인하여 ID가 일치하는 유일한 디스크를 사용합니다. VHD도 동일하며 최대 1024단계입니다. VHDX 로그 재생은 메모리의 보기만 확장할 수 있습니다.
+`disk001.ghs` 또는 `disk0001.ghs`와 같은 폴더에서 `disk.gho`를 엽니다. FAT 짧은 이름에는 GBK를 먼저 적용하고 실패하면 CP437을 사용합니다. 속성 열에 이미지 정보가 표시됩니다. 부모 디스크는 `disk.parent.vhdx`를 사용하거나 `XDZIP_VHD_PARENT`에 같은 폴더의 파일 이름을 지정합니다. 지정하지 않으면 같은 폴더에서 최대 1024개를 확인하여 ID가 일치하는 유일한 디스크를 사용합니다. VHD도 동일하며 최대 1024단계입니다. VHDX 로그 재생은 메모리의 보기만 확장할 수 있습니다. 진단에서 외부 부모 디스크를 절대 경로로 지정할 수 있습니다. 자동 검색은 같은 폴더로 한정되며 각 ID를 확인합니다. 여러 단계는 시스템 경로 구분자로 나누어 `XDZIP_VHD_PARENTS`에 순서대로 지정합니다. VHD와 VHDX는 필요할 때 폴더를 읽습니다. 일부 파일 시스템이 손상되어도 다른 파티션을 읽을 수 있습니다. 전체 이미지를 검사하세요.
 
-암호로 보호된 이미지는 선택적 가져오기 스크립트를 사용하세요. 라이선스가 있는 DOS용 Ghost와 FreeDOS 1.3 부팅 디스크를 준비하고 메시지가 표시되면 암호를 입력하세요. 생성된 암호화되지 않은 VHD를 XDZip에서 엽니다. 직접 복호화는 지원하지 않습니다.
+암호로 보호된 이미지는 선택적 가져오기 스크립트를 사용하세요. 라이선스가 있는 DOS용 Ghost와 FreeDOS 1.3 부팅 디스크를 준비하고 메시지가 표시되면 암호를 입력하세요. 생성된 암호화되지 않은 VHD를 XDZip에서 엽니다. 직접 복호화는 지원하지 않습니다. Linux와 WSL2가 설치된 Windows에서는 진단에서도 가져올 수 있습니다. 합계가 4 GiB 이상이면 NTFS-3G가 필요합니다. 여유 공간을 포함한 임시 디스크는 2 TiB 미만이어야 합니다.
 
 Linux / WSL2, Python 3.10+, QEMU x86, mtools, dosfstools. Ghost 11.5.1 DOS, FreeDOS 1.3.
 
@@ -29,9 +29,9 @@ Linux / WSL2, Python 3.10+, QEMU x86, mtools, dosfstools. Ghost 11.5.1 DOS, Free
 python3 scripts/import-ghost.py disk.gho new.vhd --size-mib 4096 --protected --boot boot.img --ghost GHOST.EXE
 ```
 
-`--size-mib`에 디스크 또는 파티션 용량을 MiB 단위로 지정합니다. 두 번째 파티션이 NTFS이면 `--partition 2 --partition-type ntfs`로 선택합니다. `--span`으로 분할 파일을 순서대로 지정합니다. 각 입력 파일은 4 GiB 미만이어야 합니다. 전용 임시 공간과 하드 링크를 지원하는 신뢰할 수 있는 출력 폴더가 필요합니다.
+`--size-mib`에 디스크 또는 파티션 용량을 MiB 단위로 지정합니다. 두 번째 파티션이 NTFS이면 `--partition 2 --partition-type ntfs`로 선택합니다. `--span`으로 분할 파일을 순서대로 지정합니다. 전용 임시 공간과 하드 링크를 지원하는 신뢰할 수 있는 출력 폴더가 필요합니다.
 
-VHD, VHDX, Ghost는 최대 25만 개의 항목을 색인하고 메타데이터는 512 MiB까지 읽습니다. NTFS 마스터 파일 테이블은 384 MiB까지 페이지 단위로 읽습니다. 선택 제한은 유지됩니다. WIM 리소스는 SHA-1로 확인합니다. 마운트하거나 원본을 수정하지 않습니다.
+VHD, VHDX, Ghost는 최대 100만 개의 항목을 색인하고 메타데이터는 512 MiB까지 읽습니다. NTFS 마스터 파일 테이블은 384 MiB까지 페이지 단위로 읽습니다. 선택 제한은 유지됩니다. WIM 리소스는 SHA-1로 확인합니다. 마운트하거나 원본을 수정하지 않습니다.
 
 <a name="xdzip-compound-file-and-msi"></a>
 

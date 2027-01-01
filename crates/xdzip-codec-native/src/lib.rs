@@ -341,8 +341,10 @@ impl NativeCodec {
                 request.extend_from_slice(name);
             }
         }
-        if self.format == Format::Wim
-            && let Some(ids) = wim_images
+        if matches!(
+            self.format,
+            Format::Wim | Format::Vhd | Format::Vhdx | Format::Gho
+        ) && let Some(ids) = wim_images
         {
             if ids.len() > 1024 {
                 return Err(Fault::Limit);
@@ -403,6 +405,53 @@ impl NativeCodec {
         page: Option<&[u32]>,
         selected: u64,
     ) -> Result<Vec<Entry>, Fault> {
+        self.scan_frames(source, control, limits, password, page, selected, None)
+    }
+    /// The stream is provisional until the worker completes. Retain one
+    /// bounded page at a time, and leave metadata publication to the caller.
+    pub fn stream_wim(
+        &self,
+        source: &mut dyn ReadSource,
+        control: &Cancellation,
+        mut publish: impl FnMut(Vec<Entry>) -> Result<(), ScanError>,
+    ) -> Result<(), ScanError> {
+        if self.format != Format::Wim {
+            return Err(ScanError::Invalid);
+        }
+        let mut failure = None;
+        let tail = self
+            .scan_frames(
+                source,
+                control,
+                ScanLimits::for_catalog(self.format),
+                None,
+                None,
+                u64::MAX - 1,
+                Some(&mut |rows| {
+                    publish(rows).map_err(|e| {
+                        failure = Some(e);
+                        Fault::Output
+                    })
+                }),
+            )
+            .map_err(|e| failure.unwrap_or_else(|| scan_error(e)))?;
+        if !tail.is_empty() {
+            publish(tail)?;
+        }
+        Ok(())
+    }
+    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
+    fn scan_frames(
+        &self,
+        source: &mut dyn ReadSource,
+        control: &Cancellation,
+        limits: ScanLimits,
+        password: Option<&str>,
+        page: Option<&[u32]>,
+        selected: u64,
+        mut stream: Option<&mut dyn FnMut(Vec<Entry>) -> Result<(), Fault>>,
+    ) -> Result<Vec<Entry>, Fault> {
+        let mut emitted = 0usize;
         let length = source_call(control, || source.seek(SeekFrom::End(0)))?;
         let request = Zeroizing::new(self.request(
             0,
@@ -463,7 +512,10 @@ impl NativeCodec {
                     {
                         return Err(Fault::Invalid);
                     }
-                    if index != rows.len() as u64 || rows.len() >= limits.entries {
+                    if index != (emitted + rows.len()) as u64
+                        || rows.len() >= limits.entries
+                        || index >= xdzip_codec_api::MAX_WIM_ENTRIES as u64
+                    {
                         return Err(Fault::Limit);
                     }
                     total_names = total_names
@@ -525,6 +577,23 @@ impl NativeCodec {
                         password_supported: flags & 2 != 0,
                         warning: flags & 8 != 0,
                     });
+                    if rows.len() == xdzip_codec_api::MAX_ENTRIES
+                        && let Some(send) = stream.as_mut()
+                    {
+                        // The WIM worker declares only UTF-8 names. Resolve
+                        // each page with the same budgets as the tail page.
+                        xdzip_codec_api::names::resolve(&mut rows, &legacy, false, control, limits)
+                            .map_err(|e| match e {
+                                ScanError::Limit => Fault::Limit,
+                                ScanError::Cancelled => Fault::Cancelled,
+                                _ => Fault::Invalid,
+                            })?;
+                        emitted += rows.len();
+                        send(std::mem::take(&mut rows))?;
+                        total_names = 0;
+                        total_display = 0;
+                        legacy.clear();
+                    }
                     worker.send(protocol::ACK, &[], control)?;
                 }
                 protocol::ERROR => return Err(Fault::from_wire(fields.byte()?)),
@@ -751,7 +820,7 @@ impl PayloadCodec for NativeCodec {
         control: &'a Cancellation,
         password: Option<&str>,
     ) -> Result<Box<dyn PayloadReader + 'a>, DecodeError> {
-        let rows = if self.format == Format::Wim && !source.wim_pages().is_empty() {
+        let rows = if !source.wim_pages().is_empty() {
             Vec::new()
         } else {
             let rows = self
@@ -810,7 +879,7 @@ impl PayloadReader for NativeReader<'_> {
         // record before accepting bytes. A page switch also ends a decode batch.
         let mut request = None;
         let mut index = index;
-        if self.codec.format == Format::Wim && !self.source.wim_pages().is_empty() {
+        if !self.source.wim_pages().is_empty() {
             let page = self
                 .source
                 .wim_pages()
@@ -829,7 +898,7 @@ impl PayloadReader for NativeReader<'_> {
                     .scan_request(
                         self.source,
                         control,
-                        ScanLimits::for_catalog(Format::Wim),
+                        ScanLimits::for_catalog(self.codec.format),
                         None,
                         Some(page.request.as_ref().map_or(&[][..], |ids| ids.as_slice())),
                         0,

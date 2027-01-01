@@ -55,6 +55,20 @@ class ImportTests(unittest.TestCase):
             self.assertIn(b" -pwd=Example", command)
             self.assertIn(b"dst=2:1", command)
 
+    def test_large_input_is_read_by_vendor_from_separate_ntfs_drive(self):
+        with tempfile.TemporaryFile() as floppy, mock.patch.object(ghost, "tool") as put:
+            ghost.boot_disk(floppy.fileno(), self.image, None, "Example", large=True)
+            command = put.call_args.kwargs["data"]
+            self.assertIn(br"src=3:1\IMAGE.GHO,dst=2", command)
+            self.assertTrue(all(len(line) <= 126 for line in command.splitlines()))
+
+    def test_partition_bounds_are_checked_before_guest_start(self):
+        self.argv.extend(["--partition", "129"])
+        with mock.patch.object(ghost, "restore") as restore, contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit):
+                ghost.main()
+            restore.assert_not_called()
+
     def test_failure_discards_partial_output(self):
         def fail(args, stage, disk, password):
             disk.write_bytes(b"partial")

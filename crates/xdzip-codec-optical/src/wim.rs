@@ -169,6 +169,13 @@ impl Resource {
 }
 
 pub(super) fn scan(reader: &mut ImageReader<'_>, limits: ScanLimits) -> Result<Index> {
+    enumerate(reader, limits, None)
+}
+pub(super) fn enumerate(
+    reader: &mut ImageReader<'_>,
+    limits: ScanLimits,
+    mut stream: Option<&mut dyn FnMut(Index) -> Result<()>>,
+) -> Result<Index> {
     let first = reader.read_at(0, 208)?;
     let count = u32le(&first, 44)? as usize;
     let parts = reader.parts();
@@ -489,8 +496,19 @@ pub(super) fn scan(reader: &mut ImageReader<'_>, limits: ScanLimits) -> Result<I
                     modified_dos: stamp,
                     extents,
                 })?;
-                if page.is_some_and(|(skip, _)| ordinal - skip == xdzip_codec_api::MAX_ENTRIES) {
+                if stream.is_none()
+                    && page.is_some_and(|(skip, _)| ordinal - skip == xdzip_codec_api::MAX_ENTRIES)
+                {
                     return Ok(out.finish());
+                }
+                if let Some(emit) = stream.as_mut() {
+                    if ordinal > xdzip_codec_api::MAX_WIM_ENTRIES {
+                        return Err(Limit);
+                    }
+                    if ordinal.is_multiple_of(xdzip_codec_api::MAX_ENTRIES) {
+                        emit(out.finish())?;
+                        out = IndexBuilder::new(Format::Wim, limits);
+                    }
                 }
                 if depth == 0 {
                     out.describe(description(id))?;

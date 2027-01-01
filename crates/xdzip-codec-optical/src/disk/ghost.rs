@@ -403,30 +403,38 @@ pub(super) fn files(r: &mut ImageReader<'_>, h: &[u8], out: &mut IndexBuilder) -
             return Err(Invalid);
         }
         files += 1;
-        let prefix = if tables.len() > 1 {
+        out.window.ordinal += 1;
+        let prefix = if tables.len() > 1 || out.window.roots || out.window.selected != 0 {
             let path = format!("{number} - {kind}/");
-            out.push(Node {
-                name: path.as_bytes().to_vec(),
-                directory: true,
-                link: false,
-                special: false,
-                size: 0,
-                modified_dos: 0,
-                extents: vec![],
-            })?;
-            out.describe(format!(
-                "#{number} / {kind} / Ghost Z{}",
-                h[3].saturating_sub(1)
-            ))?;
+            if out.window.selected == 0 {
+                out.push(Node {
+                    name: path.as_bytes().to_vec(),
+                    directory: true,
+                    link: false,
+                    special: false,
+                    size: 0,
+                    modified_dos: 0,
+                    extents: vec![],
+                })?;
+                out.describe(format!(
+                    "#{number} / {kind} / Ghost Z{} / {} vol.",
+                    h[3].saturating_sub(1),
+                    parts.len()
+                ))?;
+            }
             path
         } else {
             String::new()
         };
+        // Sequential records must still be consumed to validate the next boundary.
+        out.window.hide_files = out.window.roots
+            || (out.window.selected != 0 && out.window.selected != out.window.ordinal);
         pos = if part[2] == 4 {
             ntfs_files(r, pos, stop, h[3], out, prefix)?
         } else {
             fat_files(r, pos, stop, h, out, prefix)?
         };
+        out.window.hide_files = false;
     }
     if pos != stop || number == 0 || files != tables.len() {
         return Err(Invalid);

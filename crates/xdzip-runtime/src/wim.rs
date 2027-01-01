@@ -24,20 +24,27 @@ pub(super) fn scan(
     control: &Cancellation,
     requested: Option<Vec<u32>>,
     depth: Option<u32>,
+    mut format: xdzip_codec_api::Format,
 ) -> Result<crate::ScannedIndex, ScanError> {
     use xdzip_codec_api::{Format, MAX_ENTRIES, MAX_WIM_ENTRIES, WimPage};
     source.wim_pages.clear();
     source.wim_images = Some(vec![]);
-    let mut format = Format::Wim;
-    let roots = formats::scan(&mut format, source, control, None)?;
-    if roots.is_empty() || root_count(&roots) != roots.len() {
-        return Err(ScanError::Invalid);
-    }
     let interactive = requested.is_some();
+    let roots = if interactive || format == Format::Wim {
+        let rows = formats::scan(&mut format, source, control, None)?;
+        if rows.is_empty() || root_count(&rows) != rows.len() {
+            return Err(ScanError::Invalid);
+        }
+        rows
+    } else {
+        Vec::new()
+    };
     let order = if interactive {
         requested.clone().unwrap_or_default()
-    } else {
+    } else if format == Format::Wim {
         (1..=roots.len() as u32).collect()
+    } else {
+        vec![0]
     };
     let mut rows = if interactive {
         roots.clone()
@@ -59,24 +66,27 @@ pub(super) fn scan(
         .sum::<usize>();
     for id in order {
         let mut skip = 0;
-        loop {
-            control.check()?;
-            let mode = if interactive {
-                depth.map_or(0, |n| n + 1)
-            } else {
-                1
-            };
+        let mode = if interactive {
+            depth.map_or(0, |n| n + 1)
+        } else {
+            1
+        };
+        source.wim_images = Some(vec![0, id, 0, mode]);
+        let codec = xdzip_codec_native::NativeCodec { format };
+        let mut pages = Vec::new();
+        let mut append = |page: Vec<Entry>| {
             let key = [0, id, skip, mode];
-            source.wim_images = Some(key.to_vec());
-            let page = formats::scan(&mut format, source, control, None)?;
             let count = page.len();
-            if count == 0 {
-                break;
-            }
-            if start + count > MAX_WIM_ENTRIES {
+            if start + count
+                > if codec.format == Format::Wim {
+                    MAX_WIM_ENTRIES
+                } else {
+                    xdzip_codec_api::MAX_INDEX_ENTRIES
+                }
+            {
                 return Err(ScanError::Limit);
             }
-            source.wim_pages.push(WimPage {
+            pages.push(WimPage {
                 start,
                 count,
                 request: Some(key),
@@ -102,11 +112,27 @@ pub(super) fn scan(
                     rows.push(entry);
                 }
             }
-            if count < MAX_ENTRIES {
-                break;
-            }
             skip += count as u32;
+            Ok(())
+        };
+        if format == Format::Wim {
+            codec.stream_wim(source, control, append)?;
+        } else {
+            let mut offset = 0;
+            loop {
+                source.wim_images = Some(vec![0, id, offset, mode]);
+                let page = formats::scan(&mut format, source, control, None)?;
+                let count = page.len();
+                if count != 0 {
+                    append(page)?;
+                }
+                if count < MAX_ENTRIES {
+                    break;
+                }
+                offset += count as u32;
+            }
         }
+        source.wim_pages.extend(pages);
     }
     if disk.is_some() && interactive {
         rows = roots;
@@ -306,7 +332,9 @@ impl Archive {
         }
         // Only one partially enumerated tree is active at a time. Complete
         // it before appending another tree to preserve every published ID.
-        let depth = depth.filter(|_| order.len() == 1);
+        // File-oriented Ghost records follow a sequential tree, not breadth first.
+        let depth =
+            depth.filter(|_| order.len() == 1 && self.format != xdzip_codec_api::Format::Gho);
         if order.len() == loaded.len() {
             let frontier = self
                 .source
@@ -321,7 +349,7 @@ impl Archive {
         // payload reader will replay. Never invalidate the active page on
         // failure, or allow an earlier ID to identify a different file.
         let mut source = self.source.fork()?;
-        let (rows, disk, _) = scan(&mut source, control, Some(order), depth)?;
+        let (rows, disk, _) = scan(&mut source, control, Some(order), depth, self.format)?;
         if let Some(candidate) = &disk {
             for at in (0..self.len()).step_by(4096) {
                 let count = (self.len() - at).min(4096);

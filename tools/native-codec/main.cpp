@@ -436,7 +436,7 @@ static void parse_request() {
             request.comment_ids.push_back(id);
         }
         fields.end();
-    } else if (request.format == 11 && fields.position < bytes.size()) {
+    } else if (request.format >= 11 && request.format <= 14 && fields.position < bytes.size()) {
         // Zero means full catalog, one means just the image roots.
         count = fields.u32();
         if (count > 1025)

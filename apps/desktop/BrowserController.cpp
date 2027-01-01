@@ -26,6 +26,7 @@
 #include <QMimeDatabase>
 #include <QPointer>
 #include <QPromise>
+#include <QProcess>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QScopeGuard>
@@ -500,6 +501,7 @@ BrowserController::BrowserController(QObject *parent)
     });
 }
 BrowserController::~BrowserController() {
+    cancelGhostImport();
     cancelCreationPreview();
     taskOwners.remove(this);
     taskLine.removeAll(this);
@@ -1822,6 +1824,106 @@ void BrowserController::dismissComparison(const QString &session) {
 
 bool BrowserController::extractComparison(const QString &session) {
     return extractDifferences(session, m_compareSelectors, {});
+}
+
+void BrowserController::retryWithParent(const QString &parent) {
+    if (parent.isEmpty() || m_busy || m_closing)
+        return;
+    m_selectedParent = parent;
+    openPath(m_sourcePath);
+    m_selectedParent.clear();
+}
+
+QString BrowserController::chooseImageFile(const QString &kind, QWindow *owner) {
+    const bool save = kind == "output";
+    const auto pattern = save ? "*.vhd" : kind == "boot" ? "*.img *.ima" :
+                         kind == "ghost" ? "*.exe *.EXE" : "*.vhd *.vhdx *.VHD *.VHDX";
+    QFileDialog dialog(nullptr, systemDialogText("diagnostic.title"), {}, pattern);
+    dialog.setFileMode(save ? QFileDialog::AnyFile : QFileDialog::ExistingFile);
+    if (save) {
+        dialog.setAcceptMode(QFileDialog::AcceptSave);
+        dialog.setDefaultSuffix("vhd");
+    }
+    return execOwnedFileDialog(dialog, owner) && !dialog.selectedFiles().isEmpty()
+               ? dialog.selectedFiles().first() : QString{};
+}
+
+void BrowserController::cancelGhostImport() {
+    if (m_ghost)
+        m_ghost->closeWriteChannel();
+}
+
+bool BrowserController::importGhost(const QVariantMap &options) {
+    if (m_ghost || m_busy || m_closing || m_sourcePath != options.value("image").toString()
+        || !m_sourcePath.endsWith(".gho", Qt::CaseInsensitive))
+        return false;
+    QFile script(":/xdzip/tools/import-ghost.py");
+    if (!script.open(QIODevice::ReadOnly))
+        return false;
+    const auto body = script.readAll();
+    const auto output = options.value("output").toString();
+    if (body.isEmpty() || output.isEmpty() || QFileInfo::exists(output))
+        return false;
+    QStringList args;
+#if defined(Q_OS_WIN)
+    const auto program = QDir(qEnvironmentVariable("SystemRoot")).filePath("System32/wsl.exe");
+    args << "--exec" << "/usr/bin/python3";
+#elif defined(Q_OS_LINUX)
+    const auto program = QStringLiteral("/usr/bin/python3");
+#else
+    const auto program = QString{};
+#endif
+    if (!QFileInfo(program).isExecutable())
+        return false;
+    // The guest password and paths never appear in process arguments. Only
+    // the embedded, length-delimited script is compiled, followed by JSON.
+    args << "-I" << "-c"
+         << "import sys;exec(compile(sys.stdin.buffer.read(int(sys.stdin.buffer.readline())), 'import-ghost.py', 'exec'))"
+         << "--desktop";
+    auto *process = new QProcess;
+    m_ghost = process;
+    process->setStandardErrorFile(QProcess::nullDevice());
+    connect(process, &QProcess::readyReadStandardOutput, this, [this, process] {
+        while (process->canReadLine()) {
+            const auto stage = process->readLine().trimmed();
+            if (stage == "missing")
+                process->setProperty("missing", true);
+            else if (stage == "copy" || stage == "restore" || stage == "publish")
+                emit ghostStatus(QString::fromLatin1(stage));
+        }
+    });
+    connect(process, &QProcess::errorOccurred, process, [process](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart)
+            process->deleteLater();
+    });
+    connect(process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) {
+            m_ghost = nullptr;
+            emit ghostStatus("missing");
+        }
+    });
+    connect(process, &QProcess::finished, this,
+            [this, process, output, source = m_sourcePath](int code, QProcess::ExitStatus status) {
+        m_ghost = nullptr;
+        if (status == QProcess::NormalExit && code == 0 && QFileInfo(output).isFile()) {
+            emit ghostStatus("done");
+            if (source == m_sourcePath && !m_closing)
+                openPath(output);
+        } else {
+            emit ghostStatus(process->property("missing").toBool() ? "missing" : "failed");
+        }
+    });
+    // Closing the owning session ends stdin. Let the importer reap QEMU and
+    // discard its temporary media before disposing the process object.
+    connect(process, &QProcess::finished, process, &QObject::deleteLater);
+    process->start(program, args);
+    auto data = QJsonDocument::fromVariant(options).toJson(QJsonDocument::Compact);
+    process->write(QByteArray::number(body.size()) + '\n');
+    process->write(body);
+    process->write(data);
+    process->write("\n");
+    data.fill('\0');
+    return true;
 }
 
 bool BrowserController::diagnoseVolumes() {
@@ -3537,7 +3639,9 @@ void BrowserController::start(const QString &path, const QString &password, bool
     const auto bytes = path.toUtf8();
     command.path = rust::String(bytes.constData(), static_cast<std::size_t>(bytes.size()));
     command.directory = rust::String(m_directory.toStdString());
-    command.text = rust::String((path.isEmpty() ? m_search : m_filenameEncoding).toStdString());
+    const auto text = path.isEmpty() ? m_search
+                      : !m_selectedParent.isEmpty() ? m_selectedParent : m_filenameEncoding;
+    command.text = rust::String(text.toStdString());
     command.sort = static_cast<std::uint8_t>(m_sort);
     if (!path.isEmpty())
         m_generation = 0;

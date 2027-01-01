@@ -56,6 +56,34 @@ fn parse(
     reader.resolve_names(index, limits)
 }
 
+impl OpticalCodec {
+    /// Stream verified UTF-8 WIM rows in a single metadata traversal. The
+    /// caller discards all pages on failure. Payloads revalidate their page.
+    pub fn stream_wim(
+        &self,
+        source: &mut dyn ReadSource,
+        control: &Cancellation,
+        limits: ScanLimits,
+        mut publish: impl FnMut(Entry) -> Result<(), ScanError>,
+    ) -> Result<(), ScanError> {
+        if self.format != Format::Wim
+            || !matches!(source.wim_images(), Some([0, 1..=1024, 0, 0..=257]))
+        {
+            return Err(ScanError::Invalid);
+        }
+        let mut reader = ImageReader::new(source, control, limits.read_bytes.min(512 << 20))?;
+        let mut emit = |index: Index| {
+            for record in index.records {
+                control.check()?;
+                publish(record.entry)?;
+            }
+            Ok(())
+        };
+        let tail = wim::enumerate(&mut reader, limits, Some(&mut emit))?;
+        emit(tail)
+    }
+}
+
 impl MetadataCodec for OpticalCodec {
     fn scan(
         &self,

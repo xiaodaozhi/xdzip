@@ -83,7 +83,8 @@ class Setup : public QObject {
         WindowHoverPolicy::install(QCoreApplication::instance());
         // Settings tests persist their selections, so the fixture and the
         // translator need the same language independently of the host locale.
-        const auto language = QStringLiteral("zh-CN");
+        const auto language = qEnvironmentVariable("XDZIP_TEST_LANGUAGE") == "en-US"
+                                  ? QStringLiteral("en-US") : QStringLiteral("zh-CN");
         QSettings settings(m_profile->filePath("settings.ini"), QSettings::IniFormat);
         settings.setValue(QStringLiteral("locale/language"), language);
         settings.sync();

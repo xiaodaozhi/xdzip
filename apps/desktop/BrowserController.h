@@ -27,6 +27,7 @@
 
 // Only file views and their delegates opt into type-ahead. The focused item
 // remains the input method client so its candidate window tracks the cursor.
+class QProcess;
 class EntryNameInput : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -674,6 +675,10 @@ class BrowserController : public QObject {
     Q_INVOKABLE void showRoot();
     Q_INVOKABLE void search(const QString &text);
     Q_INVOKABLE bool diagnoseVolumes();
+    Q_INVOKABLE QString chooseImageFile(const QString &kind, QWindow *owner);
+    Q_INVOKABLE bool importGhost(const QVariantMap &options);
+    Q_INVOKABLE void cancelGhostImport();
+    Q_INVOKABLE void retryWithParent(const QString &parent);
     Q_INVOKABLE bool openSourceFolder();
     Q_INVOKABLE void openPath(const QString &path);
     Q_INVOKABLE void changeFilenameEncoding(const QString &encoding);
@@ -710,6 +715,7 @@ class BrowserController : public QObject {
     static bool completedOutput(const QVariantMap &task);
     void finishExtraction(const QVariantMap &task, int actions);
   signals:
+    void ghostStatus(const QString &stage);
     void closeExtractedSource(const QString &sourceSession);
     void archiveContentsCommitted(const QString &source);
     void editCommitted(bool offerUndo);
@@ -1165,6 +1171,8 @@ class BrowserController : public QObject {
     QStringList m_extractionSelectors;
     QString m_extractionDirectory, m_sourcePath, m_openErrorCode;
     QString m_filenameEncoding;
+    QString m_selectedParent;
+    QProcess *m_ghost = nullptr;
     QMap<quint64, QVariantMap> m_tasks;
     QSet<quint64> m_hiddenFinishedTasks;
     QSet<quint64> m_cancellingTasks;

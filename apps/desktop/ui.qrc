@@ -1,5 +1,6 @@
 <RCC>
   <qresource prefix="/xdzip">
+    <file alias="tools/import-ghost.py">../../scripts/import-ghost.py</file>
     <file>ui/UiIcon.qml</file>
     <file>ui/OperationHeader.qml</file>
     <file>ui/OperationPathText.qml</file>

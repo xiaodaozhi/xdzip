@@ -284,7 +284,7 @@
     "OpenDiagnosticWindow": {
       "parent": "OperationConfirmationWindow",
       "role": "confirmation",
-      "reason": "打开失败后沿用确认窗口宽度和高度上限，卷清单逐行折叠文件名，复用滚动正文和固定底栏。",
+      "reason": "打开失败后沿用确认窗口宽度和高度上限，卷清单和镜像导入路径逐行折叠文件名，导入表单及父盘选择复用滚动正文和固定底栏。",
       "design": "design/hifi/screens/conflict.png",
       "design_reference_scope": "沿用共享标题、路径卡片、操作与间距。"
     },

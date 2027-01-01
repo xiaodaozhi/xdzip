@@ -13,11 +13,11 @@
 
 **VHD, VHDX, GHO**
 
-支持固定、动态和差分 VHD/VHDX 中的 FAT、exFAT、NTFS（含 LZNT1）和使用区段映射且正常卸载的 ext4。实验性支持 GHO/GHS 扇区流。支持 Ghost 11.5.1 单分区和多分区中的 FAT 和 NTFS 文件记录，包括无压缩、快速压缩、高压缩和 GHS 分卷。
+支持固定、动态和差分 VHD/VHDX 中的 FAT、exFAT、NTFS（含 LZNT1）和正常卸载的 ext2、ext3 和 ext4。实验性支持 GHO/GHS 扇区流。支持 Ghost 11.5.1 单分区和多分区中的 FAT 和 NTFS 文件记录，包括无压缩、快速压缩、高压缩和 GHS 分卷。
 
-将 `disk001.ghs` 或 `disk0001.ghs` 等续卷放在同一目录，打开首卷 `disk.gho`。FAT 短文件名优先使用 GBK，无法解码时回退到 CP437。属性列显示镜像信息。差分盘可用 `disk.parent.vhdx` 指定父盘，也可将环境变量 `XDZIP_VHD_PARENT` 设为同目录下的父盘文件名。未指定时最多检查 1024 个同目录候选文件，仅接受标识唯一匹配的父盘。VHD 规则相同，最多 1024 层。VHDX 日志重放可以扩展内存中的视图，不改动源盘。
+将 `disk001.ghs` 或 `disk0001.ghs` 等续卷放在同一目录，打开首卷 `disk.gho`。FAT 短文件名优先使用 GBK，无法解码时回退到 CP437。属性列显示镜像信息。差分盘可用 `disk.parent.vhdx` 指定父盘，也可将环境变量 `XDZIP_VHD_PARENT` 设为同目录下的父盘文件名。未指定时最多检查 1024 个同目录候选文件，仅接受标识唯一匹配的父盘。VHD 规则相同，最多 1024 层。VHDX 日志重放可以扩展内存中的视图，不改动源盘。 也可在问题诊断中选择其他目录的父盘，或指定绝对路径。自动搜索仅限同目录，逐层核对标识。多层时可按父盘顺序设置 `XDZIP_VHD_PARENTS`，用系统路径列表分隔符分隔。VHD 和 VHDX 按需展开目录。个别文件系统损坏时仍可读取其他独立分区，请用整盘测试检查所有分区。
 
-可通过独立脚本导入带密码的镜像。请自备获授权的 DOS 版 Ghost 和 FreeDOS 1.3 启动软盘镜像，按提示输入密码，在 XDZip 打开新生成的未加密 VHD。应用内无法直接解密。
+可通过独立脚本导入带密码的镜像。请自备获授权的 DOS 版 Ghost 和 FreeDOS 1.3 启动软盘镜像，按提示输入密码，在 XDZip 打开新生成的未加密 VHD。应用内无法直接解密。 Linux 和安装了 WSL2 的 Windows 也可在问题诊断中导入。输入合计达到 4 GiB 时需要 NTFS-3G，含预留空间的临时磁盘须小于 2 TiB。
 
 Linux / WSL2, Python 3.10+, QEMU x86, mtools, dosfstools. Ghost 11.5.1 DOS, FreeDOS 1.3.
 
@@ -25,9 +25,9 @@ Linux / WSL2, Python 3.10+, QEMU x86, mtools, dosfstools. Ghost 11.5.1 DOS, Free
 python3 scripts/import-ghost.py disk.gho new.vhd --size-mib 4096 --protected --boot boot.img --ghost GHOST.EXE
 ```
 
-将 `--size-mib` 设为磁盘或所选分区的容量，单位为 MiB，不能按压缩文件大小填写。如果第 2 个分区是 NTFS，单独导入它时加上 `--partition 2 --partition-type ntfs`。分卷依次用 `--span` 指定。每个输入文件须小于 4 GiB。为输入副本预留私有临时空间，输出目录须可信且支持硬链接。
+将 `--size-mib` 设为磁盘或所选分区的容量，单位为 MiB，不能按压缩文件大小填写。如果第 2 个分区是 NTFS，单独导入它时加上 `--partition 2 --partition-type ntfs`。分卷依次用 `--span` 指定。为输入副本预留私有临时空间，输出目录须可信且支持硬链接。
 
-VHD、VHDX 和 Ghost 打开时为最多 25 万条记录建立索引，元数据读取上限为 512 MiB。NTFS 主文件表按页读取，累计上限为 384 MiB。批量选择仍受任务上限约束。读取 WIM 资源时核对 SHA-1。无需挂载，不写回镜像。
+VHD、VHDX 和 Ghost 打开时为最多 100 万条记录建立索引，元数据读取上限为 512 MiB。NTFS 主文件表按页读取，累计上限为 384 MiB。批量选择仍受任务上限约束。读取 WIM 资源时核对 SHA-1。无需挂载，不写回镜像。
 
 ## Compound File 与 MSI
 

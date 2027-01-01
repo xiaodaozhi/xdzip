@@ -1575,6 +1575,89 @@ fn image_set(files: usize, count: usize) -> Vec<u8> {
 }
 
 #[test]
+#[ignore = "requires isolated worker, optionally XDZIP_TEST_GHO with FAT and NTFS partitions"]
+fn disk_interactive_preserves_partition_and_directory_ids() {
+    use crate::service::Command;
+    let fixture = Fixture::new();
+    let path = fixture.0.join("nested.vhd");
+    let mut data = vec![0; 512 * 16];
+    data[11..13].copy_from_slice(&512u16.to_le_bytes());
+    data[13] = 1;
+    data[14] = 1;
+    data[16] = 1;
+    data[17] = 16;
+    data[19] = 16;
+    data[21] = 248;
+    data[22] = 1;
+    data[54..62].copy_from_slice(b"FAT12   ");
+    data[510..518].copy_from_slice(&[85, 170, 248, 255, 255, 255, 255, 255]);
+    data[1024..1035].copy_from_slice(b"FOLDER     ");
+    data[1035] = 16;
+    data[1050] = 2;
+    data[1536..1547].copy_from_slice(b"FILE    TXT");
+    data[1562] = 3;
+    data[1564] = 6;
+    data[2048..2054].copy_from_slice(b"sample");
+    let mut footer = [0u8; 512];
+    footer[..8].copy_from_slice(b"conectix");
+    footer[11] = 2;
+    footer[13] = 1;
+    footer[16..24].fill(255);
+    footer[48..56].copy_from_slice(&(data.len() as u64).to_be_bytes());
+    footer[63] = 2;
+    let sum = !footer.iter().map(|&v| v as u32).sum::<u32>();
+    footer[64..68].copy_from_slice(&sum.to_be_bytes());
+    data.extend(footer);
+    std::fs::write(&path, data).unwrap();
+    let control = Cancellation::default();
+    let open = |path: &Path| {
+        Archive::scan_source(
+            path,
+            &control,
+            None,
+            crate::ScanMode::Interactive,
+            None,
+            None,
+            None,
+        )
+        .unwrap()
+    };
+    let browse = |directory: &str| Command::Browse {
+        session: 1,
+        directory: directory.into(),
+        text: String::new(),
+        query: 0,
+        generation: 0,
+        revision: 0,
+        offset: 0,
+        sort: 0,
+        focus_entry: 0,
+        remember: vec![],
+    };
+    let mut tree = open(&path);
+    assert_eq!(tree.len(), 1);
+    assert!(tree.prepare_wim(&browse("d1"), &control).unwrap());
+    assert_eq!(tree.len(), 2);
+    let prefix = tree.rows.clone();
+    assert!(tree.prepare_wim(&browse("d2"), &control).unwrap());
+    assert!(tree.rows.starts_with(&prefix));
+    assert_eq!(tree.len(), 3);
+    assert!(
+        known_contents(&tree)
+            .values()
+            .any(|bytes| bytes == b"sample")
+    );
+    if let Some(path) = std::env::var_os("XDZIP_TEST_GHO") {
+        let mut tree = open(Path::new(&path));
+        assert_eq!(tree.len(), 2);
+        for id in ["d1", "d2"] {
+            assert!(tree.prepare_wim(&browse(id), &control).unwrap());
+            assert!(!known_contents(&tree).is_empty());
+        }
+    }
+}
+
+#[test]
 #[ignore = "requires isolated worker, optionally an independent two-image XDZIP_TEST_WIM"]
 fn wim_interactive_session_expands_only_requested_images() {
     use crate::service::Command;

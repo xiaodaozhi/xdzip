@@ -88,6 +88,7 @@ pub struct Archive {
     directories: Option<Vec<navigation::Directory>>,
 }
 enum ScanMode {
+    Parent(String),
     Catalog,
     Complete,
     Interactive,
@@ -133,13 +134,23 @@ impl Archive {
             let mut source = source::Source::new(file, path.to_owned(), version);
             source.authenticate(size, digest, control)?;
             source
+        } else if let ScanMode::Parent(parent) = &mode {
+            source::Source::open_with_parent(path, control, Some(parent))?
         } else {
             source::Source::open(path, control)?
         };
         source.set_filename_encoding(encoding);
         let mut format = formats::detect(&mut source, control)?;
         let browse = !matches!(mode, ScanMode::Catalog);
-        if matches!(mode, ScanMode::Interactive) && format == xdzip_codec_api::Format::Wim {
+        if matches!(mode, ScanMode::Interactive | ScanMode::Parent(_))
+            && matches!(
+                format,
+                xdzip_codec_api::Format::Wim
+                    | xdzip_codec_api::Format::Vhd
+                    | xdzip_codec_api::Format::Vhdx
+                    | xdzip_codec_api::Format::Gho
+            )
+        {
             source.wim_images = Some(vec![]);
         }
         if format != xdzip_codec_api::Format::Pea
@@ -161,9 +172,15 @@ impl Archive {
             && formats::recognized_tar(&mut source, control)?;
         let scanned = if format == xdzip_codec_api::Format::Zip {
             Self::scan_zip(&mut source, control)
-        } else if format == xdzip_codec_api::Format::Wim {
+        } else if matches!(
+            format,
+            xdzip_codec_api::Format::Wim
+                | xdzip_codec_api::Format::Vhd
+                | xdzip_codec_api::Format::Vhdx
+                | xdzip_codec_api::Format::Gho
+        ) {
             let requested = source.wim_images.take();
-            wim::scan(&mut source, control, requested, None)
+            wim::scan(&mut source, control, requested, None, format)
         } else if verification.is_none()
             && !source.is_split()
             && matches!(
@@ -456,7 +473,11 @@ impl Archive {
         let disk = self.disk.as_ref().ok_or("invalid_selection")?;
         if !matches!(
             self.format,
-            xdzip_codec_api::Format::Zip | xdzip_codec_api::Format::Wim
+            xdzip_codec_api::Format::Zip
+                | xdzip_codec_api::Format::Wim
+                | xdzip_codec_api::Format::Vhd
+                | xdzip_codec_api::Format::Vhdx
+                | xdzip_codec_api::Format::Gho
         ) || (all && self.len() > xdzip_codec_api::MAX_ENTRIES)
         {
             return Err("resource_limit");

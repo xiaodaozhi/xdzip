@@ -434,6 +434,22 @@ fn run(
             id = next.value;
         }
     }
+    if operation == 0 && selected == u64::MAX - 1 && format == Format::Wim {
+        let mut index = 0;
+        let mut failed = None;
+        let result = codec.stream_wim(&mut source, &control, limits, |row| {
+            let flags =
+                u8::from(row.directory) | (u8::from(row.link) << 2) | (u8::from(row.warning) << 3);
+            let code = emit_metadata(index, flags, &row, &row.raw_name);
+            if code != 0 {
+                failed = Some(code);
+                return Err(ScanError::Io);
+            }
+            index += 1;
+            Ok(())
+        });
+        return result.map_err(|e| failed.unwrap_or_else(|| scan_wire(e)));
+    }
     let rows =
         if operation == 0 && selected == u64::MAX && matches!(format, Format::Vhd | Format::Vhdx) {
             vec![

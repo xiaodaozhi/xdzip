@@ -67,6 +67,7 @@ pub(crate) struct Source {
 }
 #[derive(Clone)]
 struct Part {
+    external: Option<Arc<VolumeDirectory>>,
     path: PathBuf,
     version: SourceVersion,
     start: u64,
@@ -77,6 +78,7 @@ impl Part {
     fn whole(path: PathBuf, version: SourceVersion, start: u64) -> Self {
         Self {
             path,
+            external: None,
             length: version.length,
             version,
             start,
@@ -175,7 +177,12 @@ impl Source {
         Ok(())
     }
 
-    fn reopen_part(&self, path: &Path) -> io::Result<File> {
+    fn reopen_part(&self, part: &Part) -> io::Result<File> {
+        let path = &part.path;
+        if let Some(external) = &part.external {
+            external.validate()?;
+            return external.open_part(path.file_name().ok_or(io::ErrorKind::InvalidInput)?);
+        }
         if let Some(directory) = &self.volume_directory {
             directory.open_part(path.file_name().ok_or(io::ErrorKind::InvalidInput)?)
         } else {
@@ -204,6 +211,13 @@ impl Source {
     pub fn open(
         path: &std::path::Path,
         control: &xdzip_codec_api::Cancellation,
+    ) -> Result<Self, ScanError> {
+        Self::open_with_parent(path, control, None)
+    }
+    pub fn open_with_parent(
+        path: &std::path::Path,
+        control: &xdzip_codec_api::Cancellation,
+        manual_parent: Option<&str>,
     ) -> Result<Self, ScanError> {
         // Hold the original parent before opening any member. Explicit standalone
         // selections can still open through a link or beneath a traverse-only parent.
@@ -350,7 +364,8 @@ impl Source {
             }
         }
         // A locator embedded in an image never authorizes another pathname.
-        // Only regular siblings with a validated matching identity can supply base layers.
+        // Automatic lookup is restricted to siblings. Explicit paths use
+        // their own held directories and undergo the same identity checks.
         if let Some(dir) = directory.as_ref()
             && let Some((stem, suffix)) = filename.rsplit_once('.')
             && !stem.is_empty()
@@ -370,6 +385,14 @@ impl Source {
             let mut visited = std::collections::BTreeSet::from([identity]);
             let mut hint = stem.to_owned();
             let mut versions = vec![version.clone()];
+            let explicit = std::env::var_os("XDZIP_VHD_PARENTS")
+                .map(|s| {
+                    std::env::split_paths(&s)
+                        .take(xdzip_codec_api::MAX_DISK_LAYERS)
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
+            let mut external = std::collections::BTreeMap::new();
             // An automatic scan may start a worker for every sibling. Remember
             // validated identities so an N-layer chain does not need N² probes.
             let mut catalog = None;
@@ -384,7 +407,44 @@ impl Source {
                 hint.push_str(".parent");
                 // A user may disambiguate equal IDs with a same-directory leaf
                 // name. This never grants an embedded locator authority.
-                let manual = std::env::var_os("XDZIP_VHD_PARENT").filter(|_| paths.len() == 1);
+                let manual = manual_parent
+                    .filter(|_| paths.len() == 1)
+                    .map(std::ffi::OsString::from)
+                    .or_else(|| {
+                        explicit
+                            .get(paths.len() - 1)
+                            .map(|p| p.as_os_str().to_owned())
+                    })
+                    .or_else(|| std::env::var_os("XDZIP_VHD_PARENT").filter(|_| paths.len() == 1));
+                if let Some(path) = manual
+                    .as_ref()
+                    .map(PathBuf::from)
+                    .filter(|p| p.is_absolute())
+                {
+                    if !path
+                        .extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case(suffix))
+                    {
+                        return Err(ScanError::Invalid);
+                    }
+                    let held = Arc::new(
+                        VolumeDirectory::open(&path).map_err(|_| ScanError::MissingVolume)?,
+                    );
+                    let mut file = open_companion(&held, &path)?;
+                    let stamp = SourceVersion::read(&file)?;
+                    let (id, next) = codec.disk_identity(&mut file, control)?;
+                    if id != required {
+                        return Err(ScanError::Invalid);
+                    }
+                    if SourceVersion::read(&file)? != stamp {
+                        return Err(ScanError::SourceChanged);
+                    }
+                    external.insert(paths.len(), held);
+                    paths.push(path);
+                    versions.push(stamp);
+                    parent = next;
+                    continue;
+                }
                 let named = if let Some(name) = manual.as_ref() {
                     let leaf = std::path::Path::new(name);
                     if leaf.file_name() != Some(name.as_os_str())
@@ -466,13 +526,19 @@ impl Source {
                 parent = next;
             }
             if paths.len() > 1 {
-                let parts = admit_parts(dir, paths, filename, &version, control)?;
-                if parts
-                    .iter()
-                    .zip(versions)
-                    .any(|(part, stamp)| part.version != stamp)
-                {
-                    return Err(ScanError::SourceChanged);
+                let mut parts = Vec::with_capacity(paths.len());
+                let mut start = 0u64;
+                for (i, (path, stamp)) in paths.into_iter().zip(versions).enumerate() {
+                    control.check()?;
+                    let held = external.remove(&i);
+                    let file = open_companion(held.as_deref().unwrap_or(dir), &path)?;
+                    if SourceVersion::read(&file)? != stamp {
+                        return Err(ScanError::SourceChanged);
+                    }
+                    let mut part = Part::whole(path, stamp, start);
+                    start = start.checked_add(part.length).ok_or(ScanError::Limit)?;
+                    part.external = held;
+                    parts.push(part);
                 }
                 let name = parts[0].path.clone();
                 let source = Self::split_source(parts, name, directory.ok_or(ScanError::Io)?);
@@ -715,7 +781,7 @@ impl Source {
         }
         for part in &self.parts {
             let current = self
-                .reopen_part(&part.path)
+                .reopen_part(part)
                 .map_err(|_| ScanError::SourceChanged)?;
             if version(&current)? != part.version {
                 return Err(ScanError::SourceChanged);
@@ -776,7 +842,7 @@ impl Source {
     pub fn is_read_only(&self) -> Result<bool, ScanError> {
         let part = &self.parts[0];
         let file = self
-            .reopen_part(&part.path)
+            .reopen_part(part)
             .map_err(|_| ScanError::SourceChanged)?;
         if SourceVersion::read(&file)? != part.version {
             return Err(ScanError::SourceChanged);
@@ -792,7 +858,7 @@ impl Source {
         let mut zone = None;
         for part in &self.parts {
             let file = self
-                .reopen_part(&part.path)
+                .reopen_part(part)
                 .map_err(|_| ScanError::SourceChanged)?;
             if SourceVersion::read(&file)? != part.version {
                 return Err(ScanError::SourceChanged);
@@ -1064,7 +1130,7 @@ impl Read for Source {
             .saturating_sub(1);
         if self.cached.as_ref().is_none_or(|(index, _)| *index != at) {
             self.cached = None;
-            let file = self.reopen_part(&self.parts[at].path)?;
+            let file = self.reopen_part(&self.parts[at])?;
             if SourceVersion::read(&file).map_err(io::Error::other)? != self.parts[at].version {
                 return Err(io::Error::other("source_changed"));
             }

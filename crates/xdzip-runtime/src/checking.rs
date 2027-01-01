@@ -34,7 +34,12 @@ impl Totals {
             }
         }
         if self.error.is_none() {
-            self.error = if !entry.size_known {
+            self.error = if entry.directory
+                && entry.warning
+                && matches!(entry.format, Format::Gho | Format::Vhd | Format::Vhdx)
+            {
+                Some("integrity_error")
+            } else if !entry.size_known {
                 Some("unsupported_feature")
             } else if entry.size > MAX_FILE_BYTES {
                 Some("file_quota")
@@ -101,8 +106,10 @@ impl Archive {
             return Err("invalid_selection");
         }
         let totals = if let Some(disk) = &self.disk {
-            if !matches!(self.format, Format::Zip | Format::Wim)
-                || disk.len() as u64 != disk.totals.records
+            if !matches!(
+                self.format,
+                Format::Zip | Format::Wim | Format::Gho | Format::Vhd | Format::Vhdx
+            ) || disk.len() as u64 != disk.totals.records
             {
                 return Err("integrity_error");
             }
