@@ -602,6 +602,59 @@ Rectangle {
                     objectName: "archiveFilterMenu"
                     x: -filters.x
                     y: searchField.height - filters.y + Theme.mainPopupGap
+                    property real anchorBottom: 0
+                    onAboutToShow: {
+                        anchorBottom = searchField.mapToItem(null, 0, searchField.height).y + Theme.mainPopupGap;
+                        (contentItem as ListView).positionViewAtBeginning();
+                    }
+                    // Open below the search field and avoid cutting through the last visible command.
+                    height: {
+                        const available = Math.max(0, root.Window.height - anchorBottom - margins);
+                        let used = topPadding + bottomPadding;
+                        for (let i = 0; i < count; ++i) {
+                            const rowHeight = itemAt(i)?.implicitHeight ?? 0;
+                            if (used + rowHeight > available)
+                                return used > topPadding + bottomPadding ? used : available;
+                            used += rowHeight;
+                        }
+                        return used;
+                    }
+                    Instantiator {
+                        id: activeConditions
+                        model: root.conditions ?? []
+                        delegate: CommandMenuItem {
+                            id: condition
+                            required property var modelData
+                            objectName: "editSearchCondition"
+                            userData: true
+                            text: root.draft.slice(modelData[0], modelData[1])
+                            rightPadding: remove.width + Theme.menuLabelInset + filterMenu.viewportScrollBarWidth
+                            onTriggered: Qt.callLater(root.editCondition, modelData)
+                            function discard() {
+                                // Defer changes to the menu model until the popup releases focus.
+                                Qt.callLater(root.removeCondition, modelData);
+                                filterMenu.close();
+                            }
+                            Keys.onDeletePressed: discard()
+                            ArchiveAction {
+                                id: remove
+                                objectName: "removeSearchCondition"
+                                anchors.right: parent.right
+                                anchors.rightMargin: Theme.menuPadding + filterMenu.viewportScrollBarWidth
+                                anchors.verticalCenter: parent.verticalCenter
+                                height: parent.height - Theme.menuPadding
+                                width: height
+                                asset: "close"
+                                glyphSize: Theme.menuIconSize
+                                explanation: qsTrId("ui.b6f00afa6537") + " " + condition.text
+                                Accessible.name: explanation
+                                onClicked: condition.discard()
+                            }
+                        }
+                        onObjectAdded: (index, item) => filterMenu.insertItem(index, item)
+                        onObjectRemoved: (index, item) => filterMenu.removeItem(item)
+                    }
+                    CommandMenuSeparator { commandVisible: activeConditions.count > 0 }
                     CommandMenu {
                         title: qsTrId("search.add")
                         objectName: "searchConditions"

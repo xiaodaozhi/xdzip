@@ -1796,56 +1796,6 @@ Item {
                 }
             }
         }
-        ListView {
-            id: conditions
-            objectName: "archiveConditions"
-            visible: toolbarLoader.visible && count > 0
-            Layout.fillWidth: true
-            Layout.topMargin: Theme.mainToolbarGroupGap
-            implicitHeight: Math.max(Theme.mainViewButtonHeight, currentItem?.implicitHeight ?? 0) + Theme.mainToolbarGroupGap
-            orientation: ListView.Horizontal
-            boundsBehavior: Flickable.StopAtBounds
-            spacing: Theme.mainToolbarGroupGap
-            leftMargin: Theme.mainPaneInset
-            rightMargin: Theme.mainPaneInset
-            clip: true
-            model: root.toolbar?.conditions ?? []
-            ScrollBar.horizontal: ScrollBar {}
-            delegate: Rectangle {
-                id: chip
-                required property var modelData
-                readonly property string value: root.toolbar?.draft.slice(modelData[0], modelData[1]) ?? ""
-                implicitHeight: label.implicitHeight
-                height: conditions.height - Theme.mainToolbarGroupGap
-                width: label.width + remove.width
-                radius: Theme.controlRadius
-                color: root.archiveWallpaperActive ? Theme.wallpaperArchiveListTint : Theme.operationCard
-                border.color: root.archiveDividerColor
-                ArchiveAction {
-                    id: label
-                    objectName: "editSearchCondition"
-                    height: parent.height
-                    width: Math.min(implicitWidth, conditions.width * 0.38)
-                    clip: true
-                    userData: true
-                    text: chip.value
-                    explanation: chip.value
-                    onClicked: root.toolbar.editCondition(chip.modelData)
-                }
-                ArchiveAction {
-                    id: remove
-                    objectName: "removeSearchCondition"
-                    anchors.right: parent.right
-                    height: parent.height
-                    width: height
-                    asset: "close"
-                    glyphSize: Theme.mainSearchIconSize
-                    explanation: qsTrId("ui.b6f00afa6537") + " " + chip.value
-                    Accessible.name: explanation
-                    onClicked: root.toolbar.removeCondition(chip.modelData)
-                }
-            }
-        }
         Rectangle {
             visible: reader.ready && !!reader.suggestedName && !root.welcomeVisible && !discovery.visible
             color: Theme.operationCard

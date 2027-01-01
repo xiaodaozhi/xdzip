@@ -48,7 +48,7 @@ Indiquez une taille entière en octets ou en unités binaires `K`, `M`, `G`. Les
 
 Faites un clic droit et choisissez **Ouvrir le dossier parent**. **Retour aux résultats** rétablit la recherche, le tri et la sélection exacte même en cas de doublons. Sans sélection, l’extraction rapide et **Extraire les résultats** ne traitent que les fichiers correspondants. Un dossier trouvé n’ajoute pas son contenu.
 
-Une pause dans la saisie filtre les noms. Entrée lance la recherche immédiatement. Cliquez sur un critère pour modifier son texte ou sur la fermeture adjacente pour le retirer.
+Une pause dans la saisie filtre les noms. Entrée lance la recherche immédiatement. Les critères actifs figurent en haut du menu de la loupe. Cliquez sur un critère pour modifier son texte ou sur la fermeture adjacente pour le retirer.
 
 Dans le menu de recherche, **Recherche en texte intégral** combine texte sensible à la casse et filtres. Choisissez le dossier courant, les onglets ouverts, les archives directement dans un dossier ou la sélection, puis la profondeur. La casse est respectée par défaut. Les mots entiers et les expressions régulières sont disponibles. Pendant la recherche, développez le nombre de résultats puis double-cliquez sur un extrait. Au retour, les filtres et la position sont conservés dans l’onglet. Sans texte, seuls les attributs sont examinés. **Exporter la liste** relance la recherche. Sélectionnez source, chemins, taille et SHA-256 et enregistrez en CSV, JSON, TXT ou HTML sous un nouveau nom.
 

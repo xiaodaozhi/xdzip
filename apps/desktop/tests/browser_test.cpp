@@ -24644,15 +24644,20 @@ QtObject {
         QVERIFY(reader->searchText().isEmpty());
         QTRY_COMPARE(reader->searchText(), QStringLiteral("ext:txt -\"旅行 计划\""));
         QTRY_VERIFY(!reader->busy());
-        auto *conditions = findVisual(window->contentItem(), "archiveConditions");
-        QVERIFY(conditions);
-        QTRY_COMPARE(conditions->property("count").toInt(), 2);
-        auto *edit = findVisual(conditions, "editSearchCondition");
-        QVERIFY(edit && QMetaObject::invokeMethod(edit, "click"));
-        QCOMPARE(search->property("selectedText").toString(), "ext:txt");
+        QVERIFY(!findVisual(window->contentItem(), "archiveConditions"));
+        auto *filter = findVisual(window->contentItem(), "archiveFilters");
+        auto *menu = window->findChild<QObject *>("archiveFilterMenu");
+        QVERIFY(filter && menu && QMetaObject::invokeMethod(filter, "click"));
+        QTRY_VERIFY(menu->property("opened").toBool());
         if (const auto audit = qEnvironmentVariable("XDZIP_DISCOVERY_AUDIT"); !audit.isEmpty())
             QVERIFY(visual_audit::save(window, audit, "filters"));
-        auto *remove = findVisual(conditions, "removeSearchCondition");
+        auto *edit = findVisual(window->contentItem(), "editSearchCondition");
+        QVERIFY(edit && QMetaObject::invokeMethod(edit, "click"));
+        QTRY_COMPARE(search->property("selectedText").toString(), "ext:txt");
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(filter, "click"));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        auto *remove = findVisual(window->contentItem(), "removeSearchCondition");
         QVERIFY(remove && QMetaObject::invokeMethod(remove, "click"));
         QTRY_COMPARE(reader->searchText(), QStringLiteral("-\"旅行 计划\""));
         search->forceActiveFocus();
@@ -24728,10 +24733,12 @@ QtObject {
         auto *conditions = window->findChild<QObject *>("searchConditions");
         QVERIFY(conditions);
         QQuickItem *first = nullptr;
+        QVERIFY(QMetaObject::invokeMethod(menu, "focusBoundary", Q_ARG(QVariant, false)));
+        const int index = menu->property("currentIndex").toInt();
+        QVERIFY(index >= 0);
         QVERIFY(QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, first),
-                                          Q_ARG(int, 0)));
+                                          Q_ARG(int, index)));
         QVERIFY(first && first->property("subMenu").value<QObject *>() == conditions);
-        QVERIFY(menu->setProperty("currentIndex", 0));
         first->forceActiveFocus(Qt::TabFocusReason);
         QTest::keyClick(window, Qt::Key_Right);
         QTRY_VERIFY(conditions->property("visible").toBool());
