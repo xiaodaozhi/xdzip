@@ -138,3 +138,7 @@ Windows 接有不同缩放的显示器时，用原生平台分别运行 `windows
 ## 文件浏览和定位
 
 运行 `browsingReturnAndTypeAhead`、`browsingTreeAddressAndIme`、`browsingPagedPrefixAndRanges`、`pinnedTabsAndSearch`、`tabContextClosesStableWindowLocalRanges`、`treeExpansionAndColumnInteraction` 和 `workspacePanes`。核对列表和网格返回位置、焦点与选区，重复键循环、输入法提交、跨页选择和反选，目录树祖先展开，路径补全及错误恢复，固定标签的批量关闭保护与检索，双栏焦点和目标切换。用实际文件列表检查长名称和多段扩展名。通过 `XDZIP_BROWSE_AUDIT` 与 `XDZIP_DUAL_AUDIT` 指定截图目录。输入法事件模拟与系统候选窗口人工验证分别记录。
+
+## 解压决策与结果
+
+使用私有测试目录运行解压模块测试。比较大小相同但内容不同的文件，保留内容相同的文件，跳过不确定的日期，并分别验证目录和不可覆盖的冲突。用新目标验证按物理编号排除条目。桌面端运行 `outputPlanWindow`、`extractionLocationPrivacy`、`m3ExtractionWindowsAndRealOutput`、`partialResultUsesActualOutcomes`、`largeExtractionReview`、`batchExtractionReview` 和 `retryUnfinishedExtraction`。刷新后不得复用之前的确认。核对预览数量、路径、当前设置、重名提示、目录历史，以及筛选结果数和可重试文件数各自的含义。通过 `XDZIP_COPY_AUDIT`、`XDZIP_M3_VISUAL_AUDIT` 和 `XDZIP_RESULT_AUDIT` 在 `build/` 下生成相关窗口截图。

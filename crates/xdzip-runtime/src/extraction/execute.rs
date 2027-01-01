@@ -1,12 +1,13 @@
 pub(crate) mod conversion;
 use super::auxiliary::AuxiliaryBudget;
 use super::names::Names;
+use super::output_plan::Conditional;
 use super::plan::Job;
 use super::{ConflictPolicy, Control, Prompt, Snapshot, Status};
 #[cfg(test)]
 use super::{MAX_FILE_BYTES, MAX_TASK_BYTES};
 use crate::task_interaction::{Interaction, decoding, emit};
-use std::io::{Read, Write};
+use std::io::{Read, Seek, Write};
 use std::path::Path;
 use std::time::{Duration, Instant};
 use xdzip_codec_api::payload::{DecodeError, DecodedSink};
@@ -284,7 +285,9 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
         workspace = Some(target.workspace(id).map_err(output)?);
         let workspace = workspace.as_mut().expect("workspace just created");
         let mut space = crate::space_guard::SpaceGuard::default();
+        // Remember answers separately. A file decision cannot redirect later directory trees.
         let mut policy = job.options.conflict;
+        let mut restricted = job.rules.conflicts.restricted(policy);
         let mut last_batch_update = Instant::now();
         let pages = job
             .batches
@@ -344,7 +347,7 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                 let directory_policy = if has_links {
                     ConflictPolicy::Rename
                 } else {
-                    policy
+                    job.options.conflict
                 };
                 if entry.directory {
                     // Validate even empty directory local headers/CRC before creating a visible directory.
@@ -384,14 +387,21 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                         },
                     )?;
                     if let Some(names) = &mut names {
-                        let path = names.resolve(
+                        let path = match names.resolve(
                             &target,
                             &planned.path,
                             true,
                             directory_policy,
                             &control.cancel,
                             &mut stats,
-                        )?;
+                        ) {
+                            Ok(path) => path,
+                            Err("skip_conflict") => {
+                                next += 1;
+                                continue;
+                            }
+                            Err(reason) => return Err(reason),
+                        };
                         if let Some(links) = &mut links {
                             links.entry(&planned.path, &path, true, None)?;
                         }
@@ -418,36 +428,53 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                     continue;
                 }
                 pending_file = Some(entry.size);
-                let candidate = if let Some(names) = &mut names {
-                    names.resolve(
-                        &target,
-                        &planned.path,
-                        false,
-                        directory_policy,
-                        &control.cancel,
-                        &mut stats,
-                    )?
-                } else {
-                    planned.path.clone()
+                let slot = (|| {
+                    let candidate = if let Some(names) = &mut names {
+                        names.resolve(
+                            &target,
+                            &planned.path,
+                            false,
+                            directory_policy,
+                            &control.cancel,
+                            &mut stats,
+                        )?
+                    } else {
+                        planned.path.clone()
+                    };
+                    let parent_identity = names
+                        .as_ref()
+                        .and_then(|n| n.parent_identity(&planned.path));
+                    if let Some(names) = &names {
+                        names.file_slot(
+                            &target,
+                            &planned.path,
+                            candidate,
+                            parent_identity,
+                            job.options.conflict,
+                            &control.cancel,
+                        )
+                    } else {
+                        let existing = target
+                            .existing_with_parent(&candidate, parent_identity)
+                            .map_err(output)?;
+                        Ok((candidate, existing))
+                    }
+                })();
+                let (mut path, existing) = match slot {
+                    Ok(slot) => slot,
+                    Err("skip_conflict") => {
+                        stats.skipped_files += 1;
+                        stats.record(&entry.display_name, entry.size, "skipped", "");
+                        pending_file = None;
+                        next += 1;
+                        emit(&mut stats, start, publish);
+                        continue;
+                    }
+                    Err(reason) => return Err(reason),
                 };
                 let parent_identity = names
                     .as_ref()
                     .and_then(|n| n.parent_identity(&planned.path));
-                let (mut path, existing) = if let Some(names) = &names {
-                    names.file_slot(
-                        &target,
-                        &planned.path,
-                        candidate,
-                        parent_identity,
-                        policy,
-                        &control.cancel,
-                    )?
-                } else {
-                    let existing = target
-                        .existing_with_parent(&candidate, parent_identity)
-                        .map_err(output)?;
-                    (candidate, existing)
-                };
                 // Recheck the mode after resolution. A disappearing occupant cannot
                 // turn an update into a create or redirect it to a generated name.
                 if job.rules.mode == super::WriteMode::Update
@@ -521,7 +548,31 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                     if has_links && policy != ConflictPolicy::Rename {
                         return Err("output_conflict");
                     }
-                    let mut decision = policy;
+                    let protected = existing.source_protected || !target.allows_replacement();
+                    let mut decision = if protected {
+                        restricted
+                    } else {
+                        match job.rules.conflicts.files {
+                            Conditional::None => policy,
+                            Conditional::Content => ConflictPolicy::Overwrite,
+                            Conditional::Newer => {
+                                // DOS timestamps carry no zone. Only replace when even the
+                                // earliest possible UTC instant is newer than the target.
+                                let earliest = conversion::modified(entry.modified_dos) - 14 * 3600;
+                                if earliest > 0
+                                    && existing
+                                        .version
+                                        .modified
+                                        .duration_since(std::time::UNIX_EPOCH)
+                                        .is_ok_and(|t| t.as_secs() < earliest as u64)
+                                {
+                                    ConflictPolicy::Overwrite
+                                } else {
+                                    ConflictPolicy::Skip
+                                }
+                            }
+                        }
+                    };
                     if decision == ConflictPolicy::Ask {
                         let prompt_id = interaction.fresh_prompt()?;
                         control.arm(prompt_id);
@@ -538,6 +589,13 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                                 .ok()
                                 .map(|d| d.as_secs()),
                             incoming_modified_dos: entry.modified_dos,
+                            rename_path: if let Some(names) = &names {
+                                names.fresh_file(&target, &planned.path, &path, &control.cancel)
+                            } else {
+                                fresh_name(&target, &path, &control.cancel)
+                            }
+                            .map(|p| p.display())
+                            .unwrap_or_default(),
                             overwrite_allowed: !existing.source_protected
                                 && target.allows_replacement(),
                         });
@@ -545,7 +603,11 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                         let (answer, all) = control.wait()?;
                         decision = answer;
                         if all {
-                            policy = answer;
+                            if protected {
+                                restricted = answer;
+                            } else {
+                                policy = answer;
+                            }
                         }
                         stats.prompt = None;
                         stats.status = Status::Running;
@@ -620,6 +682,51 @@ pub(crate) fn run(mut job: Job, id: u64, control: &Control, publish: &mut dyn Fn
                         Ok((stage, actual))
                     },
                 )?;
+                if job.rules.conflicts.files == Conditional::Content
+                    && let Some(existing) = &overwrite
+                    && actual == existing.version.length
+                {
+                    // Compare only after complete decoder verification, through the
+                    // checked parent and file identity. The stage remains unpublished.
+                    let mut previous = target
+                        .verification_input(&path, parent_identity, existing)
+                        .map_err(output)?;
+                    stage.rewind().map_err(|_| "target_changed")?;
+                    let mut left = [0; 16384];
+                    let mut right = [0; 16384];
+                    let mut remaining = actual;
+                    while remaining > 0 {
+                        control.cancel.check().map_err(|_| "cancelled")?;
+                        let n = remaining.min(left.len() as u64) as usize;
+                        previous
+                            .read_exact(&mut left[..n])
+                            .map_err(|_| "target_changed")?;
+                        stage
+                            .read_exact(&mut right[..n])
+                            .map_err(|_| "target_changed")?;
+                        if left[..n] != right[..n] {
+                            break;
+                        }
+                        remaining -= n as u64;
+                    }
+                    drop(previous);
+                    if remaining == 0 {
+                        job.source.validate().map_err(|_| "source_changed")?;
+                        if target
+                            .existing_with_parent(&path, parent_identity)
+                            .map_err(output)?
+                            .is_none_or(|now| now.version != existing.version)
+                        {
+                            return Err("target_changed");
+                        }
+                        stats.skipped_files += 1;
+                        stats.record(&path.display(), entry.size, "skipped", "");
+                        next += 1;
+                        pending_file = None;
+                        emit(&mut stats, start, publish);
+                        continue;
+                    }
+                }
                 if entry.unix_mode != 0 {
                     stage.restore_mode(entry.unix_mode).map_err(output)?;
                 }

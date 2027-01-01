@@ -243,6 +243,8 @@ pub struct Prompt {
     pub existing_modified: Option<u64>,
     /// Incoming ZIP local DOS date/time; no timezone is inferred.
     pub incoming_modified_dos: u32,
+    /// Tentative safe output path, re-evaluated on confirmation.
+    pub rename_path: String,
     /// False when replacing would overwrite the selected archive.
     pub overwrite_allowed: bool,
 }

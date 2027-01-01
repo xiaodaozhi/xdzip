@@ -12,11 +12,38 @@ ColumnLayout {
     property bool retryReady: false
     property string retryTarget: ""
     signal changeRetryTarget()
+    signal revealOutput(string name)
+    readonly property bool showFilters: task.kind === "extract" && !task.batchResults
+    property int selectedGroup: 0
+    readonly property var groups: {
+        const list = [{label: qsTrId("ui.cb7aa46a18d2"), rows: entries}];
+        if (!showFilters) return list;
+        const reasons = new Map();
+        for (const row of entries) {
+            const key = row.status === "unfinished" ? row.errorCode || "unfinished" : row.status;
+            if (!reasons.has(key)) {
+                const label = row.status === "completed" ? qsTrId("ui.f28461bb49c8") :
+                    row.status === "skipped" ? qsTrId("ui.71e95b289aad") :
+                    row.error || row.errorCode || qsTrId("ui.6707de42c29d");
+                const group = {label: label, rows: []};
+                reasons.set(key, group);
+                list.push(group);
+            }
+            reasons.get(key).rows.push(row);
+        }
+        return list;
+    }
+    property string query: ""
+    readonly property var matches: {
+        const term = query.trim().replace(/\\/g, "/").toLowerCase();
+        const rows = (groups[selectedGroup] || groups[0]).rows;
+        return term ? rows.filter(e => [e.name, e.originalName, e.error, e.errorCode].some(v => v && v.toLowerCase().includes(term))) : rows;
+    }
     readonly property bool showTaskError: Boolean(task.error) && !(retryCount > 0 && task.errorCode === "cancelled")
     property bool expanded: false
     property bool statsExpanded: false
     readonly property string taskId: String(task.id || "")
-    onTaskIdChanged: { expanded = false; statsExpanded = false; }
+    onTaskIdChanged: { expanded = false; statsExpanded = false; selectedGroup = 0; query = ""; }
     readonly property var entries: task.details || []
     readonly property var failures: entries.filter(e => e.status === "unfinished")
     readonly property bool useDetailsForFailures: !task.openError && (task.creating || !task.kind || task.kind === "create" || task.kind === "extract")
@@ -266,19 +293,66 @@ ColumnLayout {
             ResultDisclosureButton {
                 objectName: "resultDetailsToggle"
                 Layout.fillWidth: true
-                recordCount: root.entries.length
+                recordCount: root.matches.length
                 checked: root.expanded
                 onToggled: root.expanded = checked
+            }
+            GridLayout {
+                visible: root.expanded && root.showFilters
+                Layout.fillWidth: true
+                columns: Theme.fontScale > 1.25 ? 1 : 2
+                columnSpacing: Theme.mainFileActionGap
+                rowSpacing: Theme.mainFileActionGap
+                OperationSelect {
+                    objectName: "resultGroup"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    model: root.groups.map(g => g.label + " (" + g.rows.length + ")")
+                    currentIndex: root.selectedGroup
+                    onActivated: index => root.selectedGroup = index
+                }
+                OperationField {
+                    objectName: "resultQuery"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    placeholderText: qsTrId("review.find")
+                    Accessible.name: placeholderText
+                    text: root.query
+                    onTextChanged: root.query = text
+                }
+            }
+            Text {
+                visible: root.expanded && root.entries.length && !root.matches.length
+                text: qsTrId("plan.noFiles")
+                color: Theme.textSecondary
+                font.pixelSize: Theme.operationSupportFontSize
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
             }
             ScrollView {
                 id: detailsScroll
                 visible: root.expanded; Layout.fillWidth: true
-                Layout.preferredHeight: Math.min(Theme.operationResultDetailsHeight, rows.implicitHeight)
+                // A short list fits the outer scroll view without clipping the last line.
+                Layout.preferredHeight: root.showFilters && root.matches.length <= 3
+                    ? rows.implicitHeight : Math.min(Theme.operationResultDetailsHeight, rows.implicitHeight)
                 contentWidth: availableWidth; clip: true
                 ColumnLayout {
                     id: rows
                     width: detailsScroll.availableWidth; spacing: 0
-                    Repeater { model: root.entries; delegate: ResultFileRow { required property var modelData; required property int index; Layout.fillWidth: true; entry: modelData; diskOutput: root.task.kind === "extract" || root.task.kind === "export-copy"; showBottomBorder: index < root.entries.length - 1; showDetailReason: root.useDetailsForFailures && modelData.status === "unfinished" } }
+                    Repeater {
+                        model: root.matches
+                        delegate: ResultFileRow {
+                            required property var modelData
+                            required property int index
+                            Layout.fillWidth: true
+                            entry: modelData
+                            actions: root.showFilters
+                            onRevealOutput: root.revealOutput(modelData.name)
+                            diskOutput: root.task.kind === "extract" || root.task.kind === "export-copy"
+                            showBottomBorder: index < root.matches.length - 1
+                            showDetailReason: root.useDetailsForFailures && modelData.status === "unfinished"
+                        }
+                    }
                 }
             }
             Text {

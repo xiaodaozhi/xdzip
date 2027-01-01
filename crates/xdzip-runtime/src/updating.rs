@@ -843,6 +843,7 @@ impl Planner<'_> {
                     incoming_bytes: size,
                     existing_modified: None,
                     incoming_modified_dos: 0,
+                    rename_path: String::new(),
                     overwrite_allowed: original.is_some(),
                 });
                 emit(self.snapshot, self.start, self.publish);

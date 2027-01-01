@@ -15,6 +15,7 @@ With no selection, preview the entire archive. You can also select files and fol
 Preflight runs through the command/event service with bounded admission and independent cancellation. The runtime checks the open source identity before and after inspection. For disk-indexed ZIP, it loads the selected physical records and needed descendants from the index. Changing the selection, query or session clears the report. Results are estimates from recorded metadata. Preflight never decodes member payloads, reserves destination paths or authorizes writes.
 
 For a confirmed large ZIP task, the output rules apply before sizing. The task rechecks the destination identity and free space before creating output. Decoded work and actual output are each capped at 64 GiB, with a 32 GiB file limit. ZIP input reads share a separate 65 GiB limit across attempts. Password failures do not restore the budget. Path, compression ratio, metadata, memory, cancellation and verification checks still apply.
+Individual exclusions use physical entry IDs in the current session. They and custom conflict rules apply to this task only. Confirm again after refreshing. Merge or rename directories, and skip or rename non-replaceable items. Content mode compares verified staged data in chunks, skips identical files and safely replaces different files. Date mode replaces only when the source is still newer after subtracting a 14-hour time zone margin. Unknown dates are skipped.
 
 ## Rules performed
 

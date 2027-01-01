@@ -21,6 +21,7 @@ A pré-verificação usa o serviço de comandos e eventos, com admissão limitad
 <a name="xdzip-rules-performed"></a>
 
 Em ZIPs grandes, o cálculo ocorre após aplicar as regras de saída. A identidade do destino e o espaço livre são verificados de novo antes da gravação. A decodificação e a saída têm limites de 64 GiB cada, com 32 GiB por arquivo. Todas as tentativas compartilham 65 GiB de leitura ZIP, mesmo com senhas incorretas. Os controles de caminhos, compressão, metadados, memória, cancelamento e integridade continuam ativos.
+As exclusões usam IDs físicos da sessão e, como as regras personalizadas, valem apenas para esta tarefa. Confirme após atualizar. Mescle ou renomeie pastas e ignore ou renomeie itens protegidos. A comparação de conteúdo confere os dados temporários verificados em blocos, ignora arquivos idênticos e substitui os diferentes com segurança. A comparação de datas só substitui se a origem continuar mais recente após descontar 14 horas de margem de fuso horário. Datas desconhecidas são ignoradas.
 
 ## Regras executadas
 

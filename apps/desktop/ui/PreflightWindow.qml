@@ -9,8 +9,28 @@ OperationWindow {
     objectName: "preflightWindow"
     readonly property bool batched: Number(report.batches || 0) > 0
     title: batched ? qsTrId("batch.title") : report.capacity ? qsTrId("capacity.title") : qsTrId("ui.ff6f3ae7c4fb")
-    readonly property bool canConfirm: Boolean(report.capacityToken)
-    modality: canConfirm ? Qt.WindowModal : Qt.NonModal
+    property var form: null
+    // Keep the current viewport while the read-only plan is being recalculated.
+    property var refreshingReport: null
+    function refresh(id, mode, policy) {
+        if (!currentReview || refreshingReport) return;
+        refreshingReport = report;
+        form.adjustPreview(id, mode, policy);
+        if (!form?.controller.busy) refreshingReport = null;
+    }
+    property int filterIndex: 0
+    readonly property bool currentReview: !!form && form.previewKey === form.draftKey && form.targetReady && !form.controller.busy
+    readonly property bool canConfirm: Boolean(report.capacityToken) && (!form || currentReview)
+    readonly property var items: report.items || []
+    readonly property var groups: {
+        const rows = items;
+        return [rows, rows.filter(e => e.conflict), rows.filter(e => e.operation === "skip" || e.operation === "excluded"),
+                rows.filter(e => !!e.reason), rows.filter(e => e.operation === "rename")];
+    }
+    readonly property var filtered: groups[filterIndex] || []
+    onVisibleChanged: if (!visible) { filterIndex = 0; refreshingReport = null; }
+    readonly property var filterNames: [qsTrId("ui.cb7aa46a18d2"), qsTrId("plan.conflicts"), qsTrId("plan.skip"), qsTrId("plan.blocked"), qsTrId("plan.rename")]
+    modality: canConfirm || form ? Qt.WindowModal : Qt.NonModal
     signal approveCapacity(string token)
     signal dismissCapacity()
     onClosing: if (canConfirm) dismissCapacity()
@@ -290,13 +310,58 @@ OperationWindow {
                             }
                         }
                     }
+                    Text {
+                        visible: root.batched
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: qsTrId("review.summary")
+                        color: Theme.textSecondary
+                        font.pixelSize: Theme.preflightNoteSize
+                    }
+                    GridLayout {
+                        id: filters
+                        visible: root.planned && !root.batched && root.items.length > 0
+                        Layout.fillWidth: true
+                        columns: Theme.fontScale > 1.25 ? 1 : 2
+                        columnSpacing: Theme.mainFileActionGap
+                        rowSpacing: Theme.mainFileActionGap
+                        OperationSelect {
+                            objectName: "planFilter"
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            currentIndex: root.filterIndex
+                            model: root.filterNames.map((label, i) => label + " (" + root.groups[i].length + ")")
+                            onActivated: index => root.filterIndex = index
+                        }
+                        OperationSelect {
+                            objectName: "planMode"
+                            visible: !!root.form
+                            enabled: root.currentReview
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            model: [qsTrId("plan.all"), qsTrId("plan.update"), qsTrId("plan.new")]
+                            currentIndex: root.form ? root.form.options.mode : 0
+                            onActivated: index => root.refresh("", index, -1)
+                        }
+                        OperationSelect {
+                            objectName: "planPolicy"
+                            visible: !!root.form && root.form.options.mode === 0
+                            enabled: root.currentReview
+                            Layout.columnSpan: filters.columns
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            model: root.form ? root.form.fileChoices : []
+                            currentIndex: root.form ? root.form.options.conflict : 0
+                            onActivated: index => root.refresh("", -1, index)
+                        }
+                    }
                     Rectangle {
                         visible: root.planned && paths.count > 0
                         Layout.fillWidth: true
                         // Reserve the wrapped note and footer before sizing the scrolling list.
                         implicitHeight: {
                             const fixed = headerBar.implicitHeight + Theme.operationHeaderBodyGap + targetCard.implicitHeight
-                                + headingRow.implicitHeight + headingRow.Layout.topMargin + noteRow.implicitHeight
+                                + (filters.visible ? filters.implicitHeight + Theme.preflightSectionGap : 0) + headingRow.implicitHeight + headingRow.Layout.topMargin + noteRow.implicitHeight
                                 + Theme.preflightContentInset + Theme.preflightSectionGap * 3 + footer.implicitHeight;
                             const rows = Math.max(2, Math.floor((root.heightLimit - fixed - 2) / root.fileRowHeight));
                             return Math.min(paths.count, rows) * root.fileRowHeight + 2;
@@ -309,7 +374,9 @@ OperationWindow {
                             objectName: "plannedPaths"
                             anchors.fill: parent
                             anchors.margins: 1
-                            model: root.report.items || []
+                            model: root.filtered
+                            // A refresh can retire every delegate before the next frame.
+                            cacheBuffer: 0
                             clip: true
                             boundsBehavior: Flickable.StopAtBounds
                             ScrollBar.vertical: ScrollBar {}
@@ -320,7 +387,7 @@ OperationWindow {
                                 readonly property string displayedPath: root.planned && !modelData.reason
                                     ? DiskPaths.toNativeSeparators(modelData.path) : modelData.path
                                 readonly property bool renamed: Boolean(modelData.originalName)
-                                readonly property real indent: Math.min(Number(modelData.depth || 0), 5) * Theme.mainViewIconSize
+                                readonly property real indent: root.filterIndex ? 0 : Math.min(Number(modelData.depth || 0), 5) * Theme.mainViewIconSize
                                 width: paths.width
                                 height: Math.max(root.fileRowHeight, Math.ceil(line.implicitHeight + Theme.preflightSectionGap))
                                 radius: Theme.preflightCardRadius
@@ -398,7 +465,7 @@ OperationWindow {
                                                 id: fileLabel
                                                 objectName: "planOutputName"
                                                 Layout.fillWidth: true
-                                                text: row.modelData.leaf || row.displayedPath
+                                                text: root.filterIndex ? row.displayedPath : row.modelData.leaf || row.displayedPath
                                                 fullPath: row.displayedPath || text
                                                 textFormat: Text.PlainText
                                                 font.family: Theme.userDataFontFamily
@@ -419,9 +486,17 @@ OperationWindow {
                                             font.pixelSize: Theme.preflightNoteSize
                                         }
                                     }
+                                    OperationButton {
+                                        objectName: "omitOutput-" + (row.modelData.entryId || "0")
+                                        visible: !!root.form && !row.modelData.directory && Number(row.modelData.entryId) > 0
+                                        enabled: root.currentReview
+                                        text: root.form && root.form.omitted.includes(row.modelData.entryId) ? qsTrId("plan.restore") : qsTrId("plan.omit")
+                                        Accessible.name: text + " " + row.displayedPath
+                                        onClicked: root.refresh(row.modelData.entryId, -1, -1)
+                                    }
                                     Rectangle {
                                         Layout.maximumWidth: paths.width * 0.28
-                                        implicitWidth: status.implicitWidth + 14
+                                        implicitWidth: Math.max(Theme.preflightNoteSize * 4, status.implicitWidth + 14)
                                         implicitHeight: status.implicitHeight + 6
                                         color: row.modelData.conflict ? Theme.resultWarningSurface : "transparent"
                                         radius: Theme.operationControlRadius

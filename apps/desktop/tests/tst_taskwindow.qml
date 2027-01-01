@@ -166,6 +166,43 @@ Item {
                 Ui.Theme.fontScale = 1;
             }
         }
+        function test_result_filter_keeps_retry_scope() {
+            const previous = task.resultTask;
+            const retryCount = task.retryCount;
+            task.close();
+            try {
+                task.taskStatus = "failed";
+                task.retryCount = 2;
+                task.resultTask = {id:"review", kind:"extract", terminal:true, files:"3", committedFiles:"1",
+                    details:[{name:"docs/saved.txt", status:"completed"},
+                        {name:"docs/first.txt", status:"unfinished", errorCode:"disk_full", error:"Disk full"},
+                        {name:"second.txt", status:"unfinished", errorCode:"integrity_error", error:"Invalid data"}]};
+                task.present();
+                const panel = findChild(task,"taskResultPanel");
+                const toggle = findChild(task,"resultDetailsToggle");
+                toggle.click();
+                const group = findChild(task,"resultGroup");
+                tryCompare(group,"count",4);
+                group.activateOption(2);
+                tryCompare(toggle,"recordCount",1);
+                compare(panel.matches[0].errorCode,"disk_full");
+                const query = findChild(task,"resultQuery");
+                query.text = "SECOND";
+                tryCompare(toggle,"recordCount",0);
+                group.activateOption(0);
+                tryCompare(toggle,"recordCount",1);
+                compare(panel.matches[0].name,"second.txt");
+                query.text = "docs\\";
+                tryCompare(toggle,"recordCount",2);
+                compare(panel.retryCount,2);
+                toggle.click();
+            } finally {
+                task.close();
+                task.retryCount = retryCount;
+                task.resultTask = previous;
+                task.taskStatus = Qt.binding(() => task.stopping ? "cancelling" : "running");
+            }
+        }
         function test_result_details_keep_position_data() {
             return test_result_recenters_data().filter(row => !row.edge);
         }

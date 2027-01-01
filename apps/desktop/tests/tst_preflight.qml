@@ -42,6 +42,25 @@ Item {
             mouseClick(button);
             compare(reportWindow.visible,false);
         }
+        function test_outcome_counts_and_full_paths() {
+            reportWindow.report = {target:"C:/docs", entries:"4", conflicts:"2", blocked:"1",
+                items:["rename", "skip", "blocked", "create"].map((action, i) => ({
+                    path:"folder/" + i + ".txt", leaf:i + ".txt", action:action, operation:action,
+                    reason:i === 2 ? "Unsupported" : "", conflict:i < 2, directory:false, depth:1
+                }))};
+            const list = findChild(reportWindow, "plannedPaths");
+            const filter = findChild(reportWindow, "planFilter");
+            for (const [index, count] of [4, 2, 1, 1, 1].entries()) {
+                filter.activateOption(index);
+                tryCompare(list, "count", count);
+            }
+            tryVerify(() => list.itemAtIndex(0) !== null);
+            const row = list.itemAtIndex(0);
+            compare(findChild(row, "planOutputName").text, Qt.platform.os === "windows" ? "folder\\0.txt" : "folder/0.txt");
+            reportWindow.report = {target:"C:/docs", entries:"100003", batches:"2", items:[]};
+            tryCompare(filter, "visible", false);
+            compare(list.count, 0);
+        }
         function test_projected_names_and_hierarchy_data() {
             return [{tag:"100",scale:1},{tag:"125",scale:1.25},{tag:"150",scale:1.5},
                 {tag:"150-wrapped", scale:1.5, reason:"A conflicting file already exists in the selected destination folder."}];

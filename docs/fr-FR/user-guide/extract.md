@@ -24,6 +24,7 @@ Les grandes archives ZIP indexées sur disque permettent d’extraire une sélec
 Dans la fenêtre d’extraction, choisissez **Aperçu** ou lancez l’extraction. Pour les ZIP et ZIP64 sans liens sélectionnés, une confirmation est nécessaire au-delà de 8 Gio par fichier ou 20 Gio au total. Vérifiez le plus gros fichier, le total et l’espace libre. Prévoyez de la place même pour les fichiers susceptibles d’être ignorés. Si l’espace est insuffisant ou inconnu, changez de destination. Revenez en arrière pour annuler.
 
 La confirmation vaut une fois, pour 32 Gio par fichier et 64 Gio au total. Pour réessayer, rouvrez la fenêtre. Les autres formats, l’extraction rapide, la CLI, l’ouverture temporaire, la vérification et la conversion gardent les limites habituelles.
+Choisissez un dossier usuel ou récent. Sélectionnez un dossier récent pour le retirer de l’historique. Le mode privé ne lit ni ne stocke les destinations récentes. Filtrez l’aperçu par résultat, excluez ou rétablissez des fichiers et modifiez les règles d’écriture et de conflit. L’aperçu par lots affiche seulement les totaux. Dans les détails, recherchez une cause ou un chemin, localisez les fichiers ou copiez les erreurs. Les filtres ne changent pas la portée de la nouvelle tentative.
 
 ## Depuis le gestionnaire de fichiers
 

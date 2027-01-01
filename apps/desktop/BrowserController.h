@@ -598,6 +598,7 @@ class BrowserController : public QObject {
     Q_INVOKABLE void prepareExtraction(bool all, const QStringList &selectors = {});
     Q_INVOKABLE void quickExtract(const QString &destination);
     Q_INVOKABLE void revealArchiveLocation();
+    Q_INVOKABLE bool revealExtracted(const QString &taskId, const QString &name);
     Q_INVOKABLE QString chooseTarget(const QString &initial, QWindow *owner = nullptr);
     Q_INVOKABLE QStringList chooseCreationInputs(bool directories, QWindow *owner = nullptr);
     Q_INVOKABLE void inspectCreationInputs(const QStringList &paths);

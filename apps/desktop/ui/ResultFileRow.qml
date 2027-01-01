@@ -8,12 +8,14 @@ import "DiskPaths.js" as DiskPaths
 Rectangle {
     id: root
     required property var entry
+    property bool actions: false
+    signal revealOutput()
     property bool diskOutput: false
     property bool showReason: false
     property bool showBottomBorder: true
     property bool showDetailReason: false
     readonly property bool incomplete: entry.status === "unfinished"
-    readonly property string reason: entry.reason || ({disk_full: qsTrId("ui.1eeed25bf9dd"), source_changed: qsTrId("ui.89c590068e9d"), integrity_error: qsTrId("ui.a096c1176981"), cancelled: qsTrId("ui.a37778f17c5f"), output_io: qsTrId("ui.55039130fcb8")})[entry.errorCode] || entry.statusLabel || qsTrId("ui.6707de42c29d")
+    readonly property string reason: entry.reason || entry.error || ({disk_full: qsTrId("ui.1eeed25bf9dd"), source_changed: qsTrId("ui.89c590068e9d"), integrity_error: qsTrId("ui.a096c1176981"), cancelled: qsTrId("ui.a37778f17c5f"), output_io: qsTrId("ui.55039130fcb8")})[entry.errorCode] || entry.statusLabel || qsTrId("ui.6707de42c29d")
     implicitHeight: Math.max(Theme.operationResultRowHeight, labels.implicitHeight + 16, statusLabel.implicitHeight + 20)
     color: incomplete && !showReason ? (Theme.resultWarningSurface) : Theme.surface
     RowLayout {
@@ -56,7 +58,7 @@ Rectangle {
                     textFormat: Text.PlainText; elide: Text.ElideMiddle
                     font.pixelSize: Math.round(Theme.operationResultBodySize)
                     lineHeight: Math.round(18 * Theme.fontScale); lineHeightMode: Text.FixedHeight
-                    font.bold: true; color: Theme.text
+                    font.bold: !root.actions; color: Theme.text
                 }
             }
             Text {
@@ -71,6 +73,17 @@ Rectangle {
                 text: Number(root.entry.size) >= 1000000 ? (Number(root.entry.size) / 1000000).toFixed(1) + " MB" : Number(root.entry.size) >= 1000 ? (Number(root.entry.size) / 1000).toFixed(1) + " KB" : root.entry.size + " B"
                 font.pixelSize: Math.round(Theme.operationResultNoteSize); color: Theme.textSecondary
                 lineHeight: Math.round(16 * Theme.fontScale); lineHeightMode: Text.FixedHeight
+            }
+        }
+        OperationButton {
+            objectName: "resultRowAction"
+            visible: root.actions && (root.incomplete || root.entry.status === "completed")
+            text: root.incomplete ? qsTrId("desktop.copy") : qsTrId("review.locate")
+            Accessible.name: text + " " + root.entry.name
+            onClicked: {
+                if (root.incomplete)
+                    AppSettings.copyPath([root.entry.name, root.entry.errorCode, root.reason].filter(Boolean).join("\n"));
+                else root.revealOutput();
             }
         }
         UiIcon {

@@ -34,8 +34,77 @@ pub struct OutputRules {
     large_zip: bool,
     pub(super) batches: bool,
     pub(super) reconcile: bool,
+    omitted: BTreeSet<u64>,
+    pub(super) conflicts: ConflictRules,
 }
+/// Choices for one extraction, independent of answers to interactive prompts.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct ConflictRules {
+    pub files: Conditional,
+    directories: Option<ConflictPolicy>,
+    restricted: Option<ConflictPolicy>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Conditional {
+    #[default]
+    None,
+    Content,
+    Newer,
+}
+
+impl ConflictRules {
+    pub fn directory(self, initial: ConflictPolicy) -> ConflictPolicy {
+        self.directories.unwrap_or(initial)
+    }
+    pub fn skip_restricted(self) -> bool {
+        self.restricted == Some(ConflictPolicy::Skip)
+    }
+    pub fn restricted(self, initial: ConflictPolicy) -> ConflictPolicy {
+        self.restricted.unwrap_or(initial)
+    }
+    pub fn custom(self) -> bool {
+        self.files != Conditional::None || self.directories.is_some() || self.restricted.is_some()
+    }
+}
+
 impl OutputRules {
+    /// Per-request physical IDs are never names or saved preset data. Restricted
+    /// conflicts may stop or rename, never replace a directory or protected file.
+    pub fn with_review(
+        mut self,
+        omitted: Vec<u64>,
+        files: u8,
+        directories: u8,
+        restricted: u8,
+    ) -> Result<Self, &'static str> {
+        if omitted.len() > 100_000 || omitted.contains(&0) {
+            return Err("invalid_options");
+        }
+        self.omitted = omitted.into_iter().collect();
+        self.conflicts.files = match files {
+            0 => Conditional::None,
+            1 => Conditional::Content,
+            2 => Conditional::Newer,
+            _ => return Err("invalid_options"),
+        };
+        self.conflicts.directories = match directories {
+            0 => None,
+            1 => Some(ConflictPolicy::Ask), // merge only, never grants file replacement
+            2 => Some(ConflictPolicy::Rename),
+            _ => return Err("invalid_options"),
+        };
+        self.conflicts.restricted = match restricted {
+            0 => None,
+            1 => Some(ConflictPolicy::Skip),
+            2 => Some(ConflictPolicy::Rename),
+            _ => return Err("invalid_options"),
+        };
+        Ok(self)
+    }
+    pub(super) fn omits(&self, id: u64) -> bool {
+        self.omitted.contains(&id)
+    }
     /// Accept comma or whitespace separated extensions, with an optional dot.
     pub fn parse(
         mode: WriteMode,
@@ -76,6 +145,8 @@ impl OutputRules {
             large_zip: false,
             batches: false,
             reconcile: false,
+            omitted: BTreeSet::new(),
+            conflicts: ConflictRules::default(),
         })
     }
     /// Explicit restart only. Compare existing output against verified decoded
@@ -115,10 +186,15 @@ impl OutputRules {
         }
     }
     pub(crate) fn bytes(&self) -> usize {
-        self.types.iter().map(|s| s.capacity() + 64).sum()
+        self.types.iter().map(|s| s.capacity() + 64).sum::<usize>() + self.omitted.len() * 64
     }
     pub(super) fn is_default(&self) -> bool {
-        self.strip == 0 && !self.flat && self.mode == WriteMode::All && self.types.is_empty()
+        self.strip == 0
+            && !self.flat
+            && self.mode == WriteMode::All
+            && self.types.is_empty()
+            && self.omitted.is_empty()
+            && !self.conflicts.custom()
     }
     pub(super) fn excludes(&self, path: &PortablePath, dir: bool) -> bool {
         if dir || self.types.is_empty() {
@@ -131,7 +207,10 @@ impl OutputRules {
         matched != self.include_only
     }
     pub(super) fn apply(&self, options: &mut Options) -> Result<(), &'static str> {
-        if self.strip > 63
+        if (self.conflicts.custom() && (self.mode != WriteMode::All || self.reconcile))
+            || (self.conflicts.files != Conditional::None
+                && options.conflict != ConflictPolicy::Ask)
+            || self.strip > 63
             || self.large_zip && options.shell_layout != 0
             || self.flat && self.strip != 0
             || (!self.is_default() && options.shell_layout != 0)
@@ -279,6 +358,7 @@ struct View<'a> {
     names: names::Names,
     cancel: &'a Cancellation,
     policy: ConflictPolicy,
+    conflicts: ConflictRules,
     mode: WriteMode,
     folder_bytes: usize,
 }
@@ -346,10 +426,21 @@ impl View<'_> {
             return Ok((candidate, "skip", true));
         }
         let same_type = directory == (slot == Slot::Directory);
-        if !same_type && self.policy == ConflictPolicy::Overwrite {
+        let restricted = !same_type || slot == Slot::Protected;
+        let policy = if restricted {
+            if self.conflicts.restricted == Some(ConflictPolicy::Skip) {
+                return Ok((candidate, "skip", true));
+            }
+            self.conflicts.restricted(self.policy)
+        } else if directory {
+            self.conflicts.directory(self.policy)
+        } else {
+            self.policy
+        };
+        if !same_type && policy == ConflictPolicy::Overwrite {
             return Err("output_conflict");
         }
-        if !same_type || self.policy == ConflictPolicy::Rename {
+        if !same_type || policy == ConflictPolicy::Rename {
             let (next, ()) =
                 self.names
                     .available(original, &candidate, directory, 1, self.cancel, free)?;
@@ -358,7 +449,10 @@ impl View<'_> {
         let action = if directory {
             "merge"
         } else {
-            match self.policy {
+            match policy {
+                ConflictPolicy::Ask if !restricted && self.conflicts.files != Conditional::None => {
+                    "compare"
+                }
                 ConflictPolicy::Ask => "ask",
                 ConflictPolicy::Skip => "skip",
                 ConflictPolicy::Overwrite if slot == Slot::Protected => {
@@ -403,6 +497,7 @@ impl View<'_> {
             parent = resolved.display();
             if action == "skip" && directory {
                 item.action = "skip";
+                item.conflict = conflict;
                 item.path = p.display();
                 return Ok(());
             }
@@ -599,6 +694,7 @@ impl Archive {
             cancel,
             mode: rules.mode,
             policy: options.conflict,
+            conflicts: rules.conflicts,
             folder_bytes: 0,
         };
         planned.sort_by_key(|p| self.rows[p.index].link);

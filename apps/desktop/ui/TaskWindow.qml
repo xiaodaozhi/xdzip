@@ -52,6 +52,7 @@ OperationWindow {
     property bool retryReady: false
     property string retryTarget: ""
     signal changeRetryTarget()
+    signal revealOutput(string name)
     signal retryRequested()
     onRetryCountChanged: if (!retryCount) retryTarget = ""
     readonly property string resultId: String(resultTask.id || "")
@@ -89,6 +90,14 @@ OperationWindow {
             contentWidth: availableWidth; clip: true
             ColumnLayout {
                 id: taskContent
+                property bool revealDetails: false
+                onImplicitHeightChanged: if (revealDetails) {
+                    revealDetails = false;
+                    Qt.callLater(function() {
+                        const view = scroll.contentItem;
+                        view.contentY = view.originY + Math.max(0, taskContent.implicitHeight - view.height);
+                    });
+                }
                 objectName: "taskBodyContent"
                 width: scroll.availableWidth; spacing: Theme.operationHeaderBodyGap
                 OperationHeader {
@@ -354,6 +363,8 @@ OperationWindow {
                     retryTarget: root.retryTarget
                     retryReady: root.retryReady
                     onChangeRetryTarget: root.changeRetryTarget()
+                    onRevealOutput: name => root.revealOutput(name)
+                    onExpandedChanged: taskContent.revealDetails = expanded
                 }
                 InfoRow {
                     objectName: "taskBodyNote"

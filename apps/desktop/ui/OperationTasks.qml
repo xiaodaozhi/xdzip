@@ -265,6 +265,7 @@ Item {
             : root.controller.ready && root.taskSnapshot.session === root.controller.sessionId
                 ? Number(root.taskSnapshot.retryCount || 0) : 0
         retryReady: retryCount > 0 && !root.presentationBlocked && root.controller.runtimeAvailable && !root.controller.busy
+        onRevealOutput: name => root.controller.revealExtracted(root.activeTaskId, name)
         onChangeRetryTarget: {
             const id = resultId;
             const selected = root.controller.chooseTarget(retryTarget || destination, taskWindow);

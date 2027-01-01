@@ -21,6 +21,7 @@ Le précontrôle passe par le service de commandes et événements avec admissio
 <a name="xdzip-rules-performed"></a>
 
 Pour les gros ZIP, le calcul suit les règles de sortie. L’identité de la destination et l’espace libre sont revérifiés avant toute création. Le décodage et la sortie sont limités chacun à 64 Gio, avec 32 Gio par fichier. Toutes les tentatives se partagent 65 Gio de lecture ZIP, même en cas de mot de passe erroné. Les contrôles des chemins, de compression, des métadonnées, de mémoire, d’annulation et d’intégrité restent actifs.
+Les exclusions utilisent les identifiants physiques de la session et ne valent que pour cette tâche, comme les règles personnalisées. Confirmez après actualisation. Fusionnez ou renommez les dossiers, ignorez ou renommez les éléments protégés. Le mode contenu compare les données temporaires vérifiées par blocs, ignore les fichiers identiques et remplace les autres de façon sûre. Le mode date remplace uniquement si la source reste plus récente après déduction de 14 heures de marge de fuseau horaire. Les dates inconnues sont ignorées.
 
 ## Règles appliquées
 

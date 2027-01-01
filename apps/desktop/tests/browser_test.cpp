@@ -80,6 +80,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQmlContext>
+#include <QQmlIncubationController>
 #include <QQmlProperty>
 #include <QQuickItem>
 #include <QQuickStyle>
@@ -18994,13 +18995,42 @@ QtObject {
             }
         }
     }
+    void extractionLocationPrivacy() {
+        QTemporaryDir home;
+        QVERIFY(home.isValid());
+        test_environment::ScopedVariable config("XDZIP_SETTINGS_PATH", home.filePath("prefs.ini"));
+        QVERIFY(config.valid());
+        UiPreferences prefs;
+        QVERIFY(prefs.setPrivateMode(false));
+        QVERIFY(prefs.rememberExtractionLocation(home.path(), false));
+        const auto path = QDir::toNativeSeparators(home.path());
+        QCOMPARE(prefs.extractionLocations(true), QStringList{path});
+        QVERIFY(prefs.setPrivateMode(true));
+        QVERIFY(prefs.extractionLocations(true).isEmpty());
+        QVERIFY(!prefs.rememberExtractionLocation(home.path(), false));
+        QVERIFY(prefs.setPrivateMode(false));
+        QVERIFY(prefs.rememberExtractionLocation(home.path(), true));
+        QVERIFY(prefs.extractionLocations(true).isEmpty());
+        QVERIFY(prefs.rememberExtractionLocation(home.path(), false));
+        QVERIFY(prefs.clearRecentArchives());
+        QVERIFY(prefs.extractionLocations(true).isEmpty());
+    }
     void outputPlanWindow_data() {
         QTest::addColumn<QString>("language");
-        QTest::newRow("zh") << QStringLiteral("zh-CN");
-        QTest::newRow("en-large") << QStringLiteral("en-US");
+        QTest::addColumn<double>("scale");
+        QTest::addColumn<bool>("dark");
+        for (const QString &language : {QStringLiteral("zh-CN"), QStringLiteral("en-US")})
+            for (const double scale : {1., 1.25, 1.5})
+                for (const bool dark : {false, true}) {
+                    const auto name =
+                        language + "-" + QString::number(scale) + (dark ? "-dark" : "-light");
+                    QTest::newRow(qPrintable(name)) << language << scale << dark;
+                }
     }
     void outputPlanWindow() {
         QFETCH(QString, language);
+        QFETCH(double, scale);
+        QFETCH(bool, dark);
         const auto restore = qScopeGuard([] { initializeUiText("zh-CN"); });
         QVERIFY(initializeUiText(language));
         QTemporaryDir dir;
@@ -19019,8 +19049,8 @@ QtObject {
         auto *preview = sessionDialog(window, "preflightWindow");
         auto *settings = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
         QVERIFY(window && reader && extract && preview && settings);
-        QVERIFY(settings->saveDetails("system", language == "en-US" ? 1.5 : 1.0, language,
-                                      "standard", true, false, false, "tabs"));
+        QVERIFY(settings->saveDetails(dark ? "dark" : "light", scale, language, "standard", true,
+                                      false, false, "tabs"));
         reader->openPath(path);
         QTRY_VERIFY(reader->ready() && !reader->busy());
         QVERIFY(reader->canPreflight());
@@ -19055,8 +19085,51 @@ QtObject {
         if (const auto audit = qEnvironmentVariable("XDZIP_COPY_AUDIT"); !audit.isEmpty()) {
             QVERIFY(QDir().mkpath(audit));
             QTest::qWait(140);
-            QVERIFY(visual_audit::save(preview, audit, "output-" + language));
-            QVERIFY(visual_audit::save(extract, audit, "extract-" + language));
+            const QString tag = QString::fromLatin1(QTest::currentDataTag());
+            QVERIFY(visual_audit::save(preview, audit, "output-" + tag));
+            QVERIFY(visual_audit::save(extract, audit, "extract-" + tag));
+        }
+        if (language == "zh-CN" && scale == 1. && !dark) {
+            QTRY_VERIFY(preview->property("currentReview").toBool());
+            auto *filter = findVisual(preview->contentItem(), "planFilter");
+            auto *list = findVisual(preview->contentItem(), "plannedPaths");
+            QVERIFY(filter && list);
+            QVERIFY(QMetaObject::invokeMethod(filter, "activateOption", Q_ARG(QVariant, 1)));
+            QTRY_COMPARE(list->property("count").toInt(), 1);
+            QString id;
+            for (const auto &r : report.value("items").toList())
+                if (r.toMap().value("conflict").toBool())
+                    id = r.toMap().value("entryId").toString();
+            QVERIFY(!id.isEmpty() && id != "0");
+            auto *omit = findVisual(list, "omitOutput-" + id);
+            QTRY_VERIFY((omit = findVisual(list, "omitOutput-" + id)) && omit->isVisible());
+            QVERIFY(QMetaObject::invokeMethod(omit, "click"));
+            QTRY_VERIFY(!reader->busy() &&
+                        reader->preflightReport().value("conflicts").toString() == "0");
+            QCOMPARE(existing.size(), 6);
+            QVERIFY(QMetaObject::invokeMethod(filter, "activateOption", Q_ARG(QVariant, 2)));
+            QTRY_COMPARE(list->property("count").toInt(), 1);
+            QTRY_VERIFY((omit = findVisual(list, "omitOutput-" + id)) && omit->isVisible());
+            QVERIFY(QMetaObject::invokeMethod(omit, "click"));
+            QTRY_VERIFY(!reader->busy() &&
+                        reader->preflightReport().value("conflicts").toString() == "1");
+            auto *policy = findVisual(preview->contentItem(), "planPolicy");
+            QVERIFY(policy &&
+                    QMetaObject::invokeMethod(policy, "activateOption", Q_ARG(QVariant, 4)));
+            QTRY_VERIFY(!reader->busy());
+            const auto refreshed = reader->preflightReport().value("items").toList();
+            const auto chosen =
+                std::find_if(refreshed.cbegin(), refreshed.cend(), [&](const QVariant &item) {
+                    return item.toMap().value("entryId").toString() == id;
+                });
+            QVERIFY(chosen != refreshed.cend());
+            QCOMPARE(chosen->toMap().value("operation").toString(), QString("compare"));
+            QCOMPARE(findVisual(extract->contentItem(), "extractConflictPolicy")
+                         ->property("currentIndex")
+                         .toInt(),
+                     4);
+            QVERIFY(!reader->confirmLargeExtraction("expired"));
+            QCOMPARE(existing.size(), 6);
         }
         preview->close();
         QTRY_VERIFY(!preview->isVisible());
@@ -19074,6 +19147,9 @@ QtObject {
         QCOMPARE(QDir(output).entryList(QDir::AllEntries | QDir::NoDotAndDotDot),
                  QStringList{"data.bin"});
         QCOMPARE(existing.size(), 6);
+        // The second preview can be visible before its list delegates finish loading.
+        if (auto *controller = engine.incubationController())
+            QTRY_COMPARE(controller->incubatingObjectCount(), 0);
         preview->close();
         extract->close();
     }
@@ -23892,6 +23968,10 @@ QtObject {
         QTRY_VERIFY(conflict->isVisible());
         QTRY_VERIFY(visibleImagesReady(conflict->contentItem()));
         QCOMPARE(operationClientSize(conflict).width(), 491);
+        QVERIFY(!result.value("renamePath").toString().isEmpty());
+        QCOMPARE(
+            findVisual(conflict->contentItem(), "conflictRenamePath")->property("text").toString(),
+            result.value("renamePath").toString());
         QVERIFY(capture(conflict, "conflict"));
         QVERIFY(capture(task, "task-waiting"));
         conflict->close();
@@ -24063,6 +24143,15 @@ QtObject {
         traceGeometry(QStringLiteral("beforeCapture"));
         QVERIFY(capture("result-details"));
         traceGeometry(QStringLiteral("afterCapture"));
+        auto *group = findVisual(task->contentItem(), "resultGroup");
+        auto *query = findVisual(task->contentItem(), "resultQuery");
+        auto *panel = findVisual(task->contentItem(), "taskResultPanel");
+        QVERIFY(panel && group && query && query->isVisible());
+        QVERIFY(group->property("count").toInt() >= 3);
+        QVERIFY(query->setProperty("text", "integrity_error"));
+        QTRY_COMPARE(toggle->property("recordCount").toInt(), 1);
+        QVERIFY(capture("result-filtered"));
+        QVERIFY(query->setProperty("text", ""));
         if (!output.isEmpty()) {
             QTest::qWait(1500);
             traceGeometry(QStringLiteral("afterWait"));

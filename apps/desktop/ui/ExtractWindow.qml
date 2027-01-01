@@ -57,6 +57,30 @@ OperationWindow {
         types: excluded.text.trim(), includeOnly: typeMode.currentIndex === 1,
         after: after.currentIndex, closeTab: !shellMode && closeTab.checked, sound: sound.checked
     })
+    property var omitted: []
+    property var recentFolders: []
+    property var commonFolders: []
+    property string previewKey: ""
+    readonly property bool perTask: omitted.length > 0 || conflict.currentIndex > 3 || directoryPolicy.currentIndex > 0 || restrictedPolicy.currentIndex > 0
+    readonly property string draftKey: JSON.stringify([intent.revision, target.text, allFiles, options, omitted,
+        directoryPolicy.currentIndex, restrictedPolicy.currentIndex, highRatio.checked])
+    readonly property var conflictLabels: [qsTrId("ui.391c0a1218e5"), qsTrId("ui.8c0a6ad95b61"), qsTrId("ui.48acdef565d8"), qsTrId("ui.02557cf5252b")]
+    readonly property var fileChoices: shellMode ? conflictLabels : conflictLabels.concat([qsTrId("review.same"), qsTrId("review.newer")])
+    function refreshLocations() {
+        recentFolders = AppSettings.extractionLocations(true);
+        commonFolders = AppSettings.extractionLocations(false).filter(p => !recentFolders.includes(p));
+    }
+    function rememberTarget() {
+        AppSettings.rememberExtractionLocation(target.text, false);
+    }
+    function adjustPreview(id, mode, policy) {
+        if (!visible || previewKey !== draftKey || controller.busy || !targetReady) return;
+        controller.dismissLargeExtraction();
+        if (id) omitted = omitted.includes(id) ? omitted.filter(n => n !== id) : omitted.concat([id]);
+        if (mode >= 0) writeMode.currentIndex = mode;
+        if (policy >= 0) conflict.currentIndex = policy;
+        submitOutput(true);
+    }
     property string submittedTask: ""
     property string submittedRevision: ""
     function correct() {
@@ -70,6 +94,8 @@ OperationWindow {
     function configure(name) {
         submittedTask = "";
         controller.invalidateTarget();
+        refreshLocations();
+        previewKey = "";
         allFiles = Boolean(intent.all);
         target.setPath(intent.target || "");
         managing = false;
@@ -86,6 +112,8 @@ OperationWindow {
         presetError = "";
         shellLayout = p ? p.layout : 2;
         sameFolder.checked = p ? p.layout === 2 : !intent.directFolder;
+        omitted = [];
+        directoryPolicy.currentIndex = restrictedPolicy.currentIndex = 0;
         conflict.currentIndex = p ? p.conflict : 2;
         writeMode.currentIndex = p ? p.mode : 0;
         paths.currentIndex = p ? (p.flat ? 2 : p.strip ? 1 : 0) : 0;
@@ -108,7 +136,10 @@ OperationWindow {
     }
     function submitOutput(preview: bool) {
         if (controller.busy || !rulesReady || !targetReady) return;
-        const rules = Object.assign({}, options, {preview: preview, locate: options.after === 2});
+        previewKey = draftKey;
+        const rules = Object.assign({}, options, {preview: preview, locate: options.after === 2,
+            omitted: omitted, revision: intent.revision, directories: directoryPolicy.currentIndex,
+            restricted: restrictedPolicy.currentIndex});
         if (shellSubmit) {
             if (!preview) shellSubmit(target.text, shellLayout, options.conflict, highRatio.checked, options.after === 1, rules);
             return;
@@ -203,7 +234,7 @@ OperationWindow {
                         OperationButton {
                             objectName: "extractSavePreset"
                             text: root.updating ? qsTrId("create.updatePreset") : qsTrId("create.savePreset")
-                            enabled: !!root.presetLabel && root.rulesReady
+                            enabled: !!root.presetLabel && root.rulesReady && !root.perTask
                             onClicked: root.storePreset(false)
                         }
                     }
@@ -223,6 +254,39 @@ OperationWindow {
                             id: targetContent
                             anchors.fill: parent; anchors.margins: root.unit(Theme.operationCardInset); spacing: root.unit(10)
                             Text { text: qsTrId("ui.8d7e2c47b34e"); font.pixelSize: Theme.controlFontSize(Theme.operationBodySize, root.density); font.bold: true; color: Theme.text }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: Theme.mainFileActionGap
+                                OperationSelect {
+                                    id: locations
+                                    objectName: "extractLocations"
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    model: root.recentFolders.concat(root.commonFolders)
+                                    displayText: root.recentFolders.length ? qsTrId("review.locations") : qsTrId("review.common")
+                                    Accessible.name: displayText
+                                    onActivated: index => {
+                                        target.setPath(model[index]);
+                                        root.controller.checkTarget(target.text);
+                                    }
+                                    Connections {
+                                        target: AppSettings
+                                        function onPrivacyChanged() { if (root.visible) root.refreshLocations(); }
+                                        function onSavedChanged() { if (root.visible) root.refreshLocations(); }
+                                    }
+                                }
+                                OperationButton {
+                                    objectName: "forgetExtractLocation"
+                                    visible: root.recentFolders.includes(target.text)
+                                    text: qsTrId("wallpaper.remove")
+                                    Accessible.name: text + " " + target.text
+                                    onClicked: {
+                                        if (!AppSettings.rememberExtractionLocation(target.text, true))
+                                            root.presetError = qsTrId("recent.failed");
+                                        root.refreshLocations();
+                                    }
+                                }
+                            }
                             OperationDestinationField {
                                 id: target
                                 objectName: "extractDestinationField"
@@ -425,18 +489,39 @@ OperationWindow {
                             OperationSelect {
                                 id: conflict; objectName: "extractConflictPolicy"
                                 Layout.fillWidth: true
-                                model: [qsTrId("ui.391c0a1218e5"), qsTrId("ui.8c0a6ad95b61"), qsTrId("ui.48acdef565d8"), qsTrId("ui.02557cf5252b")]
+                                model: root.fileChoices
                             }
-                            Text { Layout.fillWidth: true; text: qsTrId("ui.a8e622784581"); wrapMode: Text.Wrap; font.pixelSize: Theme.operationExtractNoteSize; color: Theme.textSecondary }
+                            GridLayout {
+                                visible: !root.shellMode
+                                Layout.fillWidth: true
+                                columns: Theme.fontScale > 1.25 ? 1 : 2
+                                columnSpacing: Theme.mainFileActionGap
+                                rowSpacing: Theme.mainFileActionGap
+                                OperationSelect {
+                                    id: directoryPolicy
+                                    objectName: "directoryPolicy"
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    model: [qsTrId("review.directory"), qsTrId("review.merge"), qsTrId("review.renameDir")]
+                                }
+                                OperationSelect {
+                                    id: restrictedPolicy
+                                    objectName: "restrictedPolicy"
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    model: [qsTrId("review.restricted"), qsTrId("review.skipOther"), qsTrId("review.renameOther")]
+                                }
+                            }
+                            Text { Layout.fillWidth: true; text: conflict.currentIndex === 5 ? qsTrId("review.dateNote") : qsTrId("ui.a8e622784581"); wrapMode: Text.Wrap; font.pixelSize: Theme.operationExtractNoteSize; color: Theme.textSecondary }
                         }
                     }
                     Text {
                         Layout.fillWidth: true
-                        visible: root.incompatible || !root.validTypes
-                        text: root.incompatible ? qsTrId("preset.smart") : qsTrId("preset.invalid")
+                        visible: root.incompatible || !root.validTypes || root.perTask
+                        text: root.incompatible ? qsTrId("preset.smart") : !root.validTypes ? qsTrId("preset.invalid") : qsTrId("review.session").arg(root.omitted.length)
                         wrapMode: Text.Wrap
                         font.pixelSize: Theme.operationExtractNoteSize
-                        color: Theme.menuDanger
+                        color: root.rulesReady ? Theme.textSecondary : Theme.menuDanger
                     }
                     Text {
                         Layout.fillWidth: true

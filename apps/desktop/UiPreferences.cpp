@@ -343,6 +343,7 @@ bool UiPreferences::save(const QString &theme, double scale, const QString &lang
             if (!m_recentEnabled) {
                 settings.remove("navigation/tabs");
                 settings.remove("navigation/restore");
+                settings.remove("extraction/recent");
             }
             settings.setValue("desktop/shellEnabled", m_shellEnabled);
             settings.setValue("desktop/trayEnabled", m_trayEnabled);
@@ -1247,9 +1248,51 @@ bool UiPreferences::applyNetwork(const QString &mode, const QString &proxy, cons
     return false;
 }
 
+QStringList UiPreferences::extractionLocations(bool recent) const {
+    QStringList paths;
+    if (!recent) {
+        for (auto location : {QStandardPaths::DownloadLocation, QStandardPaths::DesktopLocation,
+                              QStandardPaths::DocumentsLocation, QStandardPaths::HomeLocation}) {
+            const auto path = QStandardPaths::writableLocation(location);
+            if (!path.isEmpty() && QFileInfo(path).isDir())
+                paths << QDir::toNativeSeparators(path);
+        }
+    } else if (recentEnabled() && !privateMode()) {
+        const QSettings settings(uiSettingsPath(), QSettings::IniFormat);
+        for (const auto &path : settings.value("extraction/recent").toStringList()) {
+            if (paths.size() >= 8)
+                break;
+            if (path.size() <= 4096 && !path.contains(QChar::Null) && QDir::isAbsolutePath(path) &&
+                !privateCopy(path))
+                paths << QDir::toNativeSeparators(path);
+        }
+    }
+    paths.removeDuplicates();
+    return paths;
+}
+bool UiPreferences::rememberExtractionLocation(const QString &path, bool remove) {
+    if (!recentEnabled() || privateMode() || path.isEmpty() || path.contains(QChar::Null) ||
+        path.size() > 4096 || !QDir::isAbsolutePath(path))
+        return false;
+    const auto dir = QDir::cleanPath(QDir::fromNativeSeparators(path));
+    if (!remove && (privateCopy(dir) || !QFileInfo(dir).isDir() ||
+                    privateCopy(QFileInfo(dir).canonicalFilePath())))
+        return false;
+    return writeProfile([&](QSettings &settings) {
+        auto list = settings.value("extraction/recent").toStringList();
+        list.removeIf(
+            [&](const QString &item) { return recentPathKey(item) == recentPathKey(dir); });
+        if (!remove)
+            list.prepend(dir);
+        settings.setValue("extraction/recent", list.mid(0, 8));
+    });
+}
+
 bool UiPreferences::clearRecentArchives() {
-    if (QSettings(uiSettingsPath(), QSettings::IniFormat).contains("navigation/tabs") &&
-        !writeProfile([](QSettings &s) { s.remove("navigation/tabs"); }))
+    if (!writeProfile([](QSettings &s) {
+            s.remove("navigation/tabs");
+            s.remove("extraction/recent");
+        }))
         return false;
     m_tabs.clear();
     emit ArchiveCredentials::instance().changed();

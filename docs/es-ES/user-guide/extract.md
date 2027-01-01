@@ -24,6 +24,7 @@ En archivos ZIP grandes con índice en disco puedes extraer archivos normales se
 En el diálogo de extracción de escritorio, elija **Vista previa** o inicie la extracción. Los ZIP y ZIP64 sin enlaces seleccionados requieren confirmación si superan 8 GiB por archivo o 20 GiB por tarea. Revise el mayor archivo, el total y el espacio libre. Reserve espacio incluso para los archivos que se puedan omitir. Si falta espacio o se desconoce, elija otro destino. Vuelva atrás para cancelar.
 
 La confirmación permite hasta 32 GiB por archivo y 64 GiB por tarea una sola vez. Para reintentar, vuelva a abrir el diálogo. Los demás formatos, la extracción rápida, la CLI, la apertura temporal, la verificación y la conversión conservan los límites habituales.
+Elija una carpeta habitual o reciente. Seleccione una reciente para quitarla del historial. El modo privado no lee ni añade destinos recientes. En la vista previa, filtre por resultado, excluya o restaure archivos y ajuste las reglas de escritura y conflictos. La vista por lotes solo muestra totales. En los detalles, busque por causa o ruta, localice archivos guardados o copie errores. Los filtros no cambian el alcance del reintento.
 
 ## Desde el gestor de archivos
 

@@ -65,6 +65,7 @@ Item {
                 createWindow.submittedTask = id;
             createWindow.close();
         } else if (!creation && extractWindow?.visible) {
+            extractWindow.rememberTarget();
             extractWindow.submittedTask = id;
             extractWindow.submittedRevision = extractWindow.intent.revision || "";
             extractWindow.close();
@@ -767,8 +768,11 @@ Item {
                 }
             });
         }
-        onPreflightReady: if (!root.sessionClosed)
-            (root.ensureSessionDialog("preflightWindow") as PreflightWindow).present()
+        onPreflightReady: if (!root.sessionClosed) {
+            const dialog = root.ensureSessionDialog("preflightWindow") as PreflightWindow;
+            dialog.refreshingReport = null;
+            if (!dialog.visible) dialog.present();
+        }
         onExtractionReady: if (!root.sessionClosed)
             (root.ensureSessionDialog("extractWindow") as ExtractWindow).configure()
         onCopyRequested: draft => {
@@ -837,7 +841,7 @@ Item {
                 root.pendingDirectorySearchFocus = false;
                 root.toolbar?.focusSearch();
             }
-            if (!preflightReport.entries && !preflightReport.error)
+            if (!preflightReport.entries && !preflightReport.error && !(busy && root.preflightWindow?.refreshingReport))
                 root.preflightWindow?.close();
             if (sessionId !== root.searchSession) {
                 root.searchSession = sessionId;
@@ -1054,8 +1058,9 @@ Item {
         PreflightWindow {
             id: dialog
             onVisibleChanged: root.dialogVisibilityChanged()
-            owner: canConfirm && root.extractWindow?.visible ? root.extractWindow : root.windowHost
-            report: reader.preflightReport
+            form: root.extractWindow?.visible && report.revision && report.revision === root.extractWindow.intent.revision ? root.extractWindow : null
+            owner: form || (canConfirm && root.extractWindow?.visible ? root.extractWindow : root.windowHost)
+            report: refreshingReport || reader.preflightReport
             onApproveCapacity: token => {
                 if (reader.confirmLargeExtraction(token))
                     dialog.close();

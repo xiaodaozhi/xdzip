@@ -2151,6 +2151,34 @@ void BrowserController::revealArchiveLocation() {
     }
     revealPath(m_sourcePath);
 }
+bool BrowserController::revealExtracted(const QString &taskId, const QString &name) {
+    const auto task = m_tasks.value(taskId.toULongLong());
+    if (task.value("kind") != "extract" || !task.value("terminal").toBool() || name.isEmpty() ||
+        name.contains(QChar::Null) || name.contains('\\') || name.contains(':') ||
+        name.startsWith('/') || name.toUtf8().size() >= 1021)
+        return false;
+    const auto details = task.value("details").toList();
+    if (!std::any_of(details.begin(), details.end(), [&](const QVariant &item) {
+            const auto entry = item.toMap();
+            return entry.value("status") == "completed" && entry.value("name") == name;
+        }))
+        return false;
+    QDir folder(task.value("target").toString());
+    if (!folder.isAbsolute() || !folder.exists() || task.value("target").toString().isEmpty())
+        return false;
+    const auto components = name.split('/');
+    for (const auto &part : components) {
+        if (part.isEmpty() || part == "." || part == "..")
+            return false;
+        const QFileInfo item(folder.filePath(part));
+        if (!item.exists() || item.isSymLink() || item.isJunction())
+            return false;
+        folder.setPath(item.absoluteFilePath());
+    }
+    revealPath(folder.absolutePath());
+    return true;
+}
+
 void BrowserController::revealPath(const QString &pathToSelect) {
     const QFileInfo source(pathToSelect);
     const auto folder = source.absolutePath();
@@ -2732,7 +2760,7 @@ void BrowserController::startExtraction(const QString &target, bool all, bool cr
                                         int shellLayout, const QVariantMap &rules) {
     if (m_busy || !m_ready || !runtimeAvailable() ||
         m_extractionIntent.value("session") != m_session || !targetMatches(target) ||
-        conflict < 0 || conflict > 3 || shellLayout < 0 || shellLayout > 2)
+        conflict < 0 || conflict > 5 || shellLayout < 0 || shellLayout > 2)
         return;
     xdzip::reader::Command command{};
     command.kind = rules.value("preview").toBool() ? xdzip::reader::CommandKind::PreviewOutput
@@ -2753,7 +2781,27 @@ void BrowserController::startExtraction(const QString &target, bool all, bool cr
     command.all = all;
     command.create_folder = createFolder;
     command.shell_layout = static_cast<std::uint8_t>(shellLayout);
-    command.conflict = static_cast<std::uint8_t>(conflict);
+    const auto omit = rules.value("omitted").toList();
+    if (omit.size() > 100000 ||
+        (!omit.isEmpty() && rules.value("revision") != m_extractionIntent.value("revision")))
+        return;
+    for (const auto &value : omit) {
+        const auto id = value.toString().toULongLong();
+        if (!id)
+            return;
+        command.omitted_ids.push_back(id);
+    }
+    command.conflict = conflict >= 4 ? 0 : static_cast<std::uint8_t>(conflict);
+    if (!command.output_mode) {
+        const auto directories = rules.value("directories").toUInt();
+        const auto restricted = rules.value("restricted").toUInt();
+        if (directories > 2 || restricted > 2)
+            return;
+        command.conditional = conflict >= 4 ? conflict - 3 : 0;
+        command.directory_policy = directories;
+        command.restricted_policy = restricted;
+    }
+    dismissLargeExtraction();
     command.allow_high_ratio = allowHighRatio;
     m_pendingOpenAfter = completionActions(openAfter, rules);
     // Only the interactive extraction form may offer a larger budget.
@@ -4042,6 +4090,7 @@ QVariantMap BrowserController::projectTaskSnapshot(const xdzip::reader::TaskSnap
         {"passwordRetry", t.password_retry},
         {"existingBytes", QString::number(t.existing_bytes)},
         {"incomingBytes", QString::number(t.incoming_bytes)},
+        {"renamePath", QDir::toNativeSeparators(eventText(t.rename_path))},
         {"overwriteAllowed", t.overwrite_allowed}};
     if (status == "failed" && isArchiveEditTask(eventText(t.kind)) && !m_parents.isEmpty() &&
         QString::number(t.session) == m_session) {
@@ -4874,6 +4923,9 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
     } else if (m_result.kind == RequestKind::Preflight) {
         m_preflightReport =
             m_result.error.isEmpty() ? m_result.report : QVariantMap{{"error", m_message}};
+        if (m_result.review && m_result.review->targetRevision == m_targetRevision &&
+            m_result.taskSession == m_session.toULongLong())
+            m_preflightReport.insert("revision", m_extractionIntent.value("revision"));
         if ((m_preflightReport.value("capacity") == "confirm" ||
              m_preflightReport.value("capacity") == "batch") &&
             m_result.review && m_result.review->targetRevision == m_targetRevision && m_ready &&
@@ -5259,7 +5311,8 @@ void BrowserController::receive(const xdzip::reader::Event &event) {
                 {"create", qtTrId("plan.create")},     {"merge", qtTrId("plan.merge")},
                 {"ask", qtTrId("plan.ask")},           {"overwrite", qtTrId("plan.overwrite")},
                 {"rename", qtTrId("plan.rename")},     {"skip", qtTrId("plan.skip")},
-                {"excluded", qtTrId("plan.excluded")}, {"blocked", qtTrId("plan.blocked")}};
+                {"compare", qtTrId("review.compare")}, {"excluded", qtTrId("plan.excluded")},
+                {"blocked", qtTrId("plan.blocked")}};
             // Group children with their projected directory without changing
             // the execution order or collapsing duplicate physical records.
             struct PreviewLine {
@@ -5292,6 +5345,8 @@ void BrowserController::receive(const xdzip::reader::Event &event) {
                 lines.push_back(
                     {key,
                      {{"source", source},
+                      {"entryId", QString::number(item.id)},
+                      {"operation", action},
                       {"path", path.isEmpty() ? source : path},
                       {"leaf", leaf},
                       {"depth", projected ? path.count('/') : 0},

@@ -806,6 +806,7 @@ pub(crate) fn run_with_input(
                         .ok()
                         .map(|d| d.as_secs()),
                     incoming_modified_dos: 0,
+                    rename_path: String::new(),
                     overwrite_allowed: !job.options.sha256_manifest
                         && !protected
                         && root.allows_replacement(),
@@ -998,6 +999,7 @@ fn publish_volumes(
                 incoming_bytes: limit.min(stats.written_bytes),
                 existing_modified: None,
                 incoming_modified_dos: 0,
+                rename_path: String::new(),
                 overwrite_allowed: false,
             });
             emit(stats, start, publish);

@@ -21,6 +21,7 @@ Die Vorprüfung läuft über den Befehls- und Ereignisdienst mit begrenzter Zula
 <a name="xdzip-rules-performed"></a>
 
 Bei großen ZIP-Aufträgen wird die Größe nach den Ausgaberegeln ermittelt. Vor der Ausgabe werden Zielidentität und freier Platz erneut geprüft. Dekodieraufwand und Ausgabe sind jeweils auf 64 GiB begrenzt, einzelne Dateien auf 32 GiB. Alle Versuche teilen sich 65 GiB ZIP-Lesevolumen. Falsche Passwörter setzen es nicht zurück. Prüfungen für Pfade, Kompressionsrate, Metadaten, Speicher, Abbruch und Integrität bleiben aktiv.
+Einzelausschlüsse verwenden physische Eintrags-IDs der Sitzung und gelten wie eigene Konfliktregeln nur für diese Aufgabe. Bestätigen Sie nach der Aktualisierung erneut. Ordner lassen sich zusammenführen oder umbenennen, geschützte Elemente überspringen oder umbenennen. Der Inhaltsvergleich prüft verifizierte temporäre Daten blockweise, überspringt gleiche Dateien und ersetzt abweichende sicher. Der Datumsvergleich ersetzt nur, wenn die Quelle auch nach Abzug von 14 Stunden Zeitzonenreserve neuer ist. Unbekannte Daten werden übersprungen.
 
 ## Ausgeführte Regeln
 

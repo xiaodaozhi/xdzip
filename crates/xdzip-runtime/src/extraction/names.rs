@@ -8,6 +8,7 @@ use xdzip_io::{ExistingFile, FileIdentity, Grant, OutputError};
 pub(super) type Claims = BTreeMap<String, (PortablePath, FileIdentity)>;
 pub(super) struct Names {
     originals: BTreeSet<String>,
+    conflicts: super::output_plan::ConflictRules,
     pub(super) directories: Claims,
     directory_identities: HashSet<FileIdentity>,
 }
@@ -15,6 +16,7 @@ pub(super) struct Names {
 impl Names {
     pub(super) fn new(job: &plan::Job, cancel: &Cancellation) -> Result<Self, &'static str> {
         let mut names = Self::from_entries(&job.planned, cancel)?;
+        names.conflicts = job.rules.conflicts;
         if let Some(batch) = &job.batches {
             // Reserve later batches' original spellings before generating any suffix.
             let mut bytes = 0;
@@ -41,6 +43,7 @@ impl Names {
     ) -> Result<Self, &'static str> {
         let mut names = Self {
             originals: BTreeSet::new(),
+            conflicts: Default::default(),
             directories: BTreeMap::new(),
             directory_identities: HashSet::new(),
         };
@@ -126,6 +129,14 @@ impl Names {
                     if !kind.is_dir() && !kind.is_file() {
                         return Err("unsafe_target");
                     }
+                    let policy = if kind.is_file() {
+                        if self.conflicts.skip_restricted() {
+                            return Err("skip_conflict");
+                        }
+                        self.conflicts.restricted(policy)
+                    } else {
+                        self.conflicts.directory(policy)
+                    };
                     if kind.is_file() && policy == ConflictPolicy::Overwrite {
                         return Err("output_conflict");
                     }
@@ -202,7 +213,13 @@ impl Names {
             target.leaf_metadata(&candidate)
         };
         let existing = match kind {
-            Ok(Some(kind)) if kind.is_dir() && policy == ConflictPolicy::Overwrite => {
+            Ok(Some(kind)) if kind.is_dir() && self.conflicts.skip_restricted() => {
+                return Err("skip_conflict");
+            }
+            Ok(Some(kind))
+                if kind.is_dir()
+                    && self.conflicts.restricted(policy) == ConflictPolicy::Overwrite =>
+            {
                 return Err("output_conflict");
             }
             Ok(Some(kind)) if kind.is_dir() => {

@@ -20,6 +20,7 @@ Large disk-indexed ZIP archives can extract selected regular files within task l
 In the desktop extraction dialog, choose **Preview** or start extraction. Above 8 GiB per file or 20 GiB per task, ZIP and ZIP64 selections without links require a separate confirmation. Review the largest file, total and available space. Allow room for the entire selection, including files that might be skipped. If space is insufficient or unknown, choose another destination. To cancel, go back without confirming.
 
 Confirmation applies once, up to 32 GiB per file and 64 GiB per task. For another attempt, reopen the extraction dialog. Other formats, quick extraction, the CLI, temporary opening, integrity checks and conversion keep their usual limits.
+Choose a common or recent folder. Select a recent folder to remove it from history. Private mode does not read or add recent destinations. In Preview, filter by outcome, exclude or restore individual files, and adjust write and conflict rules. Batch previews show totals only. Expand the result details to filter by cause, search paths, locate saved files or copy errors. Filters do not change the retry scope.
 
 ## From the file manager
 

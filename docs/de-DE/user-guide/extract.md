@@ -24,6 +24,7 @@ Aus großen ZIP-Archiven mit Index auf der Festplatte lassen sich innerhalb der 
 Im Entpackdialog der Desktop-App die **Vorschau** wählen oder das Entpacken starten. Bei ZIP und ZIP64 ohne ausgewählte Verknüpfungen ist über 8 GiB pro Datei oder 20 GiB insgesamt eine Bestätigung erforderlich. Größte Datei, Gesamtgröße und freien Platz prüfen. Auch potenziell übersprungene Dateien einrechnen. Bei zu wenig oder unbekanntem Speicherplatz ein anderes Ziel wählen. Zurück bricht ab.
 
 Die Bestätigung gilt einmal für bis zu 32 GiB pro Datei und 64 GiB pro Auftrag. Für einen neuen Versuch den Dialog erneut öffnen. Andere Formate, Schnellentpacken, CLI, temporäres Öffnen, Integritätsprüfung und Konvertierung behalten die üblichen Grenzen.
+Wählen Sie einen häufigen oder zuletzt verwendeten Ordner. Gewählte Einträge können Sie aus dem Verlauf entfernen. Der private Modus liest und speichert keine letzten Ziele. Filtern Sie die Vorschau nach Ergebnis, schließen Sie einzelne Dateien aus oder nehmen Sie diese wieder auf und ändern Sie die Schreib- und Konfliktregeln. Die Stapelvorschau zeigt nur Summen. In den Details können Sie nach Ursache und Pfad suchen, gespeicherte Dateien anzeigen oder Fehler kopieren. Der Wiederholungsumfang bleibt gleich.
 
 ## Aus dem Dateimanager
 

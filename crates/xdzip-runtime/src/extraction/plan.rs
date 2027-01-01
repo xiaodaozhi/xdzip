@@ -163,6 +163,9 @@ pub(super) fn project(
     rules: &super::OutputRules,
     demand: &mut Demand,
 ) -> Result<Option<PortablePath>, &'static str> {
+    if rules.omits(entry.id.get()) {
+        return Ok(None);
+    }
     // Preserve the archive rejection reason before interpreting or stripping any name.
     let supported_link = (entry.format == xdzip_codec_api::Format::Zip
         && entry.unix_mode & 0o170000 == 0o120000)

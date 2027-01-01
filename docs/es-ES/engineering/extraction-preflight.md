@@ -21,6 +21,7 @@ La comprobación previa se ejecuta mediante el servicio de comandos y eventos co
 <a name="xdzip-rules-performed"></a>
 
 Para ZIP grandes se calcula el tamaño tras aplicar las reglas de salida. Se comprueban de nuevo la identidad del destino y el espacio libre antes de escribir. La decodificación y la salida tienen un máximo de 64 GiB cada una, con 32 GiB por archivo. Las lecturas ZIP comparten 65 GiB entre intentos, incluso con contraseñas erróneas. Siguen vigentes los controles de rutas, compresión, metadatos, memoria, cancelación e integridad.
+Las exclusiones usan identificadores físicos de la sesión y, como las reglas personalizadas, solo se aplican a esta tarea. Confirme de nuevo tras actualizar. Combine o renombre carpetas y omita o renombre elementos protegidos. La comparación de contenido verifica por bloques los datos temporales validados, omite archivos idénticos y reemplaza los distintos de forma segura. La comparación de fechas solo reemplaza si el origen sigue siendo más reciente tras restar 14 horas de margen horario. Se omiten las fechas desconocidas.
 
 ## Reglas aplicadas
 

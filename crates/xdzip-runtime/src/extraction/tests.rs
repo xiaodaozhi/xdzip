@@ -58,6 +58,144 @@ pub(super) fn execute(
     last.unwrap()
 }
 
+fn reviewed(a: &Archive, target: &Target, rules: &OutputRules) -> Snapshot {
+    let job = a
+        .extraction_with_rules(target.options(), &Cancellation::default(), false, rules)
+        .unwrap();
+    let control = Control::default();
+    let mut last = None;
+    run(job, 3, &control, &mut |s| {
+        if s.prompt.is_some() {
+            control.cancel();
+        }
+        last = Some(s);
+    });
+    last.unwrap()
+}
+
+#[test]
+fn reviewed_content_compares_bytes_and_preserves_identical_files() {
+    let target = Target::new();
+    let a = archive("tree.zip");
+    let rules = OutputRules::default().with_review(vec![], 1, 1, 1).unwrap();
+    let path = target.0.join("data.bin");
+    let data = (0..=255u8).cycle().take(262144).collect::<Vec<_>>();
+    let mut different = data.clone();
+    different[1024] ^= 1;
+    std::fs::write(&path, different).unwrap();
+    let done = reviewed(&a, &target, &rules);
+    assert_eq!(done.status, Status::Succeeded, "{}", done.error);
+    assert_eq!(std::fs::read(&path).unwrap(), data);
+    let before = xdzip_io::FileVersion::read(&std::fs::File::open(&path).unwrap()).unwrap();
+    let again = reviewed(&a, &target, &rules);
+    assert_eq!((again.committed_files, again.skipped_files), (0, 3));
+    assert_eq!(
+        before,
+        xdzip_io::FileVersion::read(&std::fs::File::open(&path).unwrap()).unwrap()
+    );
+}
+
+#[test]
+fn reviewed_newer_requires_reliable_dates_and_keeps_restricted_targets() {
+    let target = Target::new();
+    let mut a = archive("tree.zip");
+    let path = target.0.join("data.bin");
+    std::fs::write(&path, b"old").unwrap();
+    std::fs::write(target.0.join("照片"), b"keep").unwrap();
+    let rules = OutputRules::default().with_review(vec![], 2, 1, 1).unwrap();
+    let pos = a
+        .rows
+        .iter()
+        .position(|e| e.display_name == "data.bin")
+        .unwrap();
+    let original = a.rows[pos].modified_dos;
+    std::sync::Arc::make_mut(&mut a.rows)[pos].modified_dos = 0;
+    let first = reviewed(&a, &target, &rules);
+    assert_eq!(first.status, Status::Succeeded, "{}", first.error);
+    assert_eq!(std::fs::read(&path).unwrap(), b"old");
+    assert_eq!(std::fs::read(target.0.join("照片")).unwrap(), b"keep");
+    std::sync::Arc::make_mut(&mut a.rows)[pos].modified_dos = original;
+    std::fs::File::options()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(946684800))
+        .unwrap();
+    let done = reviewed(&a, &target, &rules);
+    assert_eq!(done.status, Status::Succeeded, "{}", done.error);
+    assert_eq!(std::fs::metadata(&path).unwrap().len(), 262144);
+    std::fs::File::options()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(2_208_988_800))
+        .unwrap();
+    assert_eq!(reviewed(&a, &target, &rules).committed_files, 0);
+}
+
+#[test]
+fn reviewed_apply_all_never_overwrites_a_later_directory() {
+    let a = archive("tree.zip");
+    let target = Target::new();
+    std::fs::create_dir(target.0.join("照片")).unwrap();
+    std::fs::write(target.0.join("照片/说明.txt"), b"original").unwrap();
+    std::fs::create_dir(target.0.join("data.bin")).unwrap();
+    std::fs::write(target.0.join("data.bin/keep"), b"keep").unwrap();
+    let control = Control::default();
+    let mut prompts = 0;
+    let done = execute(&a, target.options(), &control, |s| {
+        if let Some(p) = &s.prompt {
+            prompts += 1;
+            assert!(p.overwrite_allowed);
+            assert!(control.decide(p.id, ConflictPolicy::Overwrite, true));
+        }
+    });
+    assert_eq!(prompts, 1);
+    assert_eq!(done.status, Status::Succeeded, "{}", done.error);
+    assert!(target.0.join("data (1).bin").is_file());
+    assert_eq!(
+        std::fs::read(target.0.join("data.bin/keep")).unwrap(),
+        b"keep"
+    );
+}
+
+#[test]
+fn reviewed_omissions_match_physical_ids_and_do_not_authorize_previews() {
+    let a = archive("tree.zip");
+    let target = Target::new();
+    let id = a
+        .rows
+        .iter()
+        .find(|e| e.display_name == "data.bin")
+        .unwrap()
+        .id
+        .get();
+    let rules = OutputRules::default()
+        .with_review(vec![id], 0, 2, 2)
+        .unwrap();
+    let report = a
+        .output_plan(target.options(), &rules, None, &Cancellation::default())
+        .unwrap();
+    assert!(
+        report
+            .items
+            .iter()
+            .any(|item| item.id == id && item.action == "excluded")
+    );
+    assert_eq!(std::fs::read_dir(&target.0).unwrap().count(), 0);
+    std::fs::create_dir(target.0.join("照片")).unwrap();
+    let done = reviewed(&a, &target, &rules);
+    assert_eq!(done.status, Status::Succeeded, "{}", done.error);
+    assert!(!target.0.join("data.bin").exists());
+    assert!(target.0.join("照片 (1)/说明.txt").is_file());
+    assert!(
+        OutputRules::default()
+            .with_review(vec![0], 0, 0, 0)
+            .is_err()
+    );
+    assert!(OutputRules::default().with_review(vec![], 0, 0, 3).is_err());
+}
+
 #[test]
 fn restart_compares_verified_outputs_and_never_replaces_changed_files() {
     let target = Target::new();
@@ -637,6 +775,7 @@ fn ordinary_conflict_responses_are_single_use_and_cancel_wakes_waiter() {
     let control = Control::default();
     let done = execute(&a, target.options(), &control, |s| {
         if let Some(p) = &s.prompt {
+            assert!(!p.rename_path.is_empty());
             assert!(!control.decide(p.id + 1, ConflictPolicy::Overwrite, false));
             assert!(control.decide(p.id, ConflictPolicy::Rename, true));
             assert!(!control.decide(p.id, ConflictPolicy::Overwrite, false));

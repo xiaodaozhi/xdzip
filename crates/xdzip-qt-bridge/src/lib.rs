@@ -95,6 +95,10 @@ mod ffi {
         selectors: Vec<String>,
         inputs: Vec<String>,
         exclusions: String,
+        omitted_ids: Vec<u64>,
+        conditional: u8,
+        directory_policy: u8,
+        restricted_policy: u8,
         include_only: bool,
         creation_plan: String,
         input_selection: Vec<String>,
@@ -159,6 +163,7 @@ mod ffi {
         bytes: u64,
     }
     struct PlannedPath {
+        id: u64,
         source: String,
         path: String,
         action: String,
@@ -242,6 +247,7 @@ mod ffi {
         prompt_name: String,
         existing_bytes: u64,
         incoming_bytes: u64,
+        rename_path: String,
         existing_modified: String,
         incoming_modified_dos: u32,
         overwrite_allowed: bool,
@@ -1167,6 +1173,14 @@ impl CommandClient {
                 let Ok(rules) =
                     OutputRules::parse(mode, command.strip, command.flat, &command.exclusions)
                         .and_then(|rules| rules.with_include_only(command.include_only))
+                        .and_then(|rules| {
+                            rules.with_review(
+                                command.omitted_ids,
+                                command.conditional,
+                                command.directory_policy,
+                                command.restricted_policy,
+                            )
+                        })
                 else {
                     return admission(Err(Rejection::Invalid));
                 };
@@ -1508,6 +1522,7 @@ impl EventReceiver {
                         .items
                         .into_iter()
                         .map(|item| ffi::PlannedPath {
+                            id: item.id,
                             source: item.source,
                             path: item.path,
                             action: item.action.into(),
@@ -1694,6 +1709,7 @@ fn empty_task() -> ffi::TaskSnapshot {
         prompt_name: String::new(),
         existing_bytes: 0,
         incoming_bytes: 0,
+        rename_path: String::new(),
         existing_modified: String::new(),
         incoming_modified_dos: 0,
         overwrite_allowed: false,
@@ -1764,6 +1780,10 @@ fn task_snapshot(s: xdzip_runtime::extraction::Snapshot) -> ffi::TaskSnapshot {
         prompt_name: prompt.as_ref().map_or(String::new(), |p| p.name.clone()),
         existing_bytes: prompt.as_ref().map_or(0, |p| p.existing_bytes),
         incoming_bytes: prompt.as_ref().map_or(0, |p| p.incoming_bytes),
+        rename_path: prompt
+            .as_ref()
+            .map(|p| p.rename_path.clone())
+            .unwrap_or_default(),
         existing_modified: prompt
             .as_ref()
             .and_then(|p| p.existing_modified)
@@ -1900,6 +1920,10 @@ mod tests {
                 method: 0,
                 level: 0,
                 exclusions: String::new(),
+                omitted_ids: Vec::new(),
+                conditional: 0,
+                directory_policy: 0,
+                restricted_policy: 0,
                 include_only: false,
                 creation_plan: String::new(),
                 sha256_manifest: false,
@@ -2036,6 +2060,10 @@ mod tests {
             volume_edit: 0,
             solid: false,
             exclusions: String::new(),
+            omitted_ids: Vec::new(),
+            conditional: 0,
+            directory_policy: 0,
+            restricted_policy: 0,
             include_only: false,
             creation_plan: String::new(),
             encrypt_headers: false,

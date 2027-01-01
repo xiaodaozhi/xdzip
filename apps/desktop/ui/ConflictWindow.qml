@@ -28,6 +28,12 @@ OperationWindow {
     onCanDecideChanged: if (visible && !canDecide) close();
     onClosing: dismissedPrompt = promptTaskId + "/" + promptIdentity
     readonly property bool archiveCreation: task.creating === true && task.kind !== "move" && task.kind !== "update"
+    readonly property bool extraction: task.kind === "extract"
+    function sizeDifference() {
+        const delta = Number(task.incomingBytes) - Number(task.existingBytes);
+        if (!Number.isFinite(delta)) return qsTrId("about.unknown");
+        return qsTrId("review.delta").arg((delta > 0 ? "+" : delta < 0 ? "-" : "") + sizeFormatter(String(Math.abs(delta))));
+    }
     readonly property real density: Theme.operationExtractDensity
     function unit(value: real): real { return value * density; }
     clientWidth: Theme.operationConflictWidth
@@ -72,14 +78,40 @@ OperationWindow {
                                     anchors.fill: parent; anchors.margins: root.unit(16); spacing: root.unit(12)
                                     UiIcon { Layout.alignment: Qt.AlignHCenter; Layout.preferredWidth: root.unit(60); Layout.preferredHeight: root.unit(60); source: AssetLibrary.fileIcon(root.task.promptName || "", false, true) }
                                     Text { Layout.fillWidth: true; text: comparisonCard.modelData; font.pixelSize: Theme.controlFontSize(Theme.operationBodySize, root.density); font.bold: true; color: Theme.text; horizontalAlignment: Text.AlignHCenter }
-                                    Text { Layout.fillWidth: true; font.family: Theme.userDataFontFamily; text: root.sizeFormatter(comparisonCard.index === 0 ? root.task.existingBytes || "0" : root.task.incomingBytes || "0"); font.pixelSize: Theme.controlFontSize(Theme.operationBodySize, root.density); color: Theme.textSecondary; horizontalAlignment: Text.AlignHCenter }
+                                    Text { Layout.fillWidth: true; font.family: Theme.userDataFontFamily; text: { const value = comparisonCard.index === 0 ? root.task.existingBytes : root.task.incomingBytes; return value === undefined || value === "" ? qsTrId("about.unknown") : root.sizeFormatter(value); } font.pixelSize: Theme.controlFontSize(Theme.operationBodySize, root.density); color: Theme.textSecondary; horizontalAlignment: Text.AlignHCenter }
                                     Text { Layout.fillWidth: true; text: qsTrId("ui.2cbced881b2d"); color: Theme.textSecondary; font.pixelSize: Theme.operationSupportFontSize; horizontalAlignment: Text.AlignHCenter }
-                                    Text { Layout.fillWidth: true; font.family: Theme.userDataFontFamily; text: comparisonCard.index === 0 ? root.task.existingModified || "" : root.task.incomingModified || ""; font.pixelSize: Theme.operationSupportFontSize; color: Theme.text; horizontalAlignment: Text.AlignHCenter }
+                                    Text { Layout.fillWidth: true; font.family: Theme.userDataFontFamily; text: (comparisonCard.index === 0 ? root.task.existingModified : root.task.incomingModified) || qsTrId("about.unknown"); wrapMode: Text.Wrap; font.pixelSize: Theme.operationSupportFontSize; color: Theme.text; horizontalAlignment: Text.AlignHCenter }
                                 }
                             }
                         }
                     }
-                    OperationCheck { density: root.density; id: remaining; objectName: "conflictApplyAll"; Layout.fillWidth: true; visible: !root.archiveCreation; text: qsTrId("ui.5a8648b2a130") }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: root.extraction
+                        spacing: Theme.mainFileActionGap
+                        Text {
+                            text: qsTrId("plan.rename")
+                            font.pixelSize: Theme.operationSupportFontSize
+                            color: Theme.textSecondary
+                        }
+                        OperationPathText {
+                            objectName: "conflictRenamePath"
+                            Layout.fillWidth: true
+                            text: root.task.renamePath || qsTrId("about.unknown")
+                            font.family: Theme.userDataFontFamily
+                            font.pixelSize: Theme.operationSupportFontSize
+                            color: Theme.text
+                        }
+                        Text {
+                            objectName: "conflictDelta"
+                            Layout.maximumWidth: conflictContent.width * 0.42
+                            text: root.extraction ? root.sizeDifference() : ""
+                            wrapMode: Text.Wrap
+                            font.pixelSize: Theme.operationSupportFontSize
+                            color: Theme.textSecondary
+                        }
+                    }
+                    OperationCheck { density: root.density; id: remaining; objectName: "conflictApplyAll"; Layout.fillWidth: true; visible: !root.archiveCreation; text: root.extraction && !root.task.overwriteAllowed ? qsTrId("review.protected") : qsTrId("ui.5a8648b2a130") }
                     InfoRow { objectName: "conflictNotice"; Layout.fillWidth: true; text: !root.task.overwriteAllowed ? qsTrId("ui.baaef55f9a78") : remaining.checked && root.task.kind !== "move" && root.task.kind !== "update" ? qsTrId("conflict.overwriteAll") : qsTrId("ui.6878e39a8fb2"); labelSize: Theme.operationSupportFontSize; iconSize: 20 }
                 }
             }

@@ -188,6 +188,8 @@ class UiPreferences : public QObject {
     Q_INVOKABLE bool storeColumns(const QVariantMap &value);
     Q_INVOKABLE bool editBookmark(int index, const QString &name, const QVariantMap &place);
     Q_INVOKABLE void copyPath(const QString &path);
+    Q_INVOKABLE QStringList extractionLocations(bool recent) const;
+    Q_INVOKABLE bool rememberExtractionLocation(const QString &path, bool remove);
     Q_INVOKABLE bool revealPath(const QString &path, bool launch);
     bool privateMode() const;
     QVariantList credentials() const;
