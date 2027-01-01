@@ -434,9 +434,18 @@ fn run(
             id = next.value;
         }
     }
-    let rows = codec
-        .scan(&mut source, &control, limits)
-        .map_err(scan_wire)?;
+    let rows =
+        if operation == 0 && selected == u64::MAX && matches!(format, Format::Vhd | Format::Vhdx) {
+            vec![
+                codec
+                    .disk_identity(&mut source, &control, limits)
+                    .map_err(scan_wire)?,
+            ]
+        } else {
+            codec
+                .scan(&mut source, &control, limits)
+                .map_err(scan_wire)?
+        };
     if operation == 0 {
         for (index, row) in rows.iter().enumerate() {
             // Preserve the parser's namespace declaration through the wire.

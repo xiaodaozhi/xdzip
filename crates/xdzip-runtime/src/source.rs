@@ -62,6 +62,7 @@ pub(crate) struct Source {
     position: u64,
     tail: Option<std::sync::Arc<xdzip_codec_zip::split::NormalizedTail>>,
     pub(crate) wim_images: Option<Vec<u32>>,
+    pub(crate) wim_pages: Vec<xdzip_codec_api::WimPage>,
     filename_encoding: Option<&'static str>,
 }
 #[derive(Clone)]
@@ -194,6 +195,7 @@ impl Source {
             position: 0,
             tail: None,
             wim_images: None,
+            wim_pages: vec![],
             filename_encoding: None,
             ancestors: Vec::new(),
             parent_entry: 0,
@@ -246,6 +248,7 @@ impl Source {
                 position: 0,
                 tail: None,
                 wim_images: None,
+                wim_pages: vec![],
                 filename_encoding: None,
                 ancestors: Vec::new(),
                 parent_entry: 0,
@@ -292,7 +295,11 @@ impl Source {
                 else {
                     continue;
                 };
-                if number.len() != 3 || !number.bytes().all(|b| b.is_ascii_digit()) {
+                if number.is_empty()
+                    || (number.len() != 3 && number.len() != 8usize.saturating_sub(stem.len()))
+                    || number.len() > 8
+                    || !number.bytes().all(|b| b.is_ascii_digit())
+                {
                     continue;
                 }
                 let n = number.parse::<usize>().map_err(|_| ScanError::Invalid)?;
@@ -308,7 +315,7 @@ impl Source {
                 paths.extend(names.into_values());
                 let mut parts = admit_parts(dir, paths, filename, &version, control)?;
                 let mut end = parts[0].length;
-                for part in &mut parts[1..] {
+                for (index, part) in parts[1..].iter_mut().enumerate() {
                     let mut other = open_companion(dir, &part.path)?;
                     if SourceVersion::read(&other)? != part.version {
                         return Err(ScanError::SourceChanged);
@@ -317,9 +324,16 @@ impl Source {
                     other
                         .read_exact(&mut header)
                         .map_err(|_| ScanError::Invalid)?;
+                    let ordinal = index as u32 + 1;
+                    let legacy = header[4..8] == first[4..] && header[8..].iter().all(|&b| b == 0);
+                    let numbered = u32::from_le_bytes(first[4..8].try_into().unwrap())
+                        .wrapping_add(ordinal)
+                        .to_le_bytes()
+                        == header[4..8]
+                        && end.to_le_bytes() == header[8..16];
                     if header[..3] != [254, 239, 9]
-                        || header[3..8] != first[3..]
-                        || header[8..].iter().any(|&b| b != 0)
+                        || header[3] != first[3]
+                        || !(legacy || numbered)
                         || part.length <= 512
                     {
                         return Err(ScanError::Invalid);
@@ -336,7 +350,7 @@ impl Source {
             }
         }
         // A locator embedded in an image never authorizes another pathname.
-        // Only the explicit sibling naming convention can supply base layers.
+        // Only regular siblings with a validated matching identity can supply base layers.
         if let Some(dir) = directory.as_ref()
             && let Some((stem, suffix)) = filename.rsplit_once('.')
             && !stem.is_empty()
@@ -344,42 +358,107 @@ impl Source {
                 || (magic == *b"cone" && suffix.eq_ignore_ascii_case("vhd")))
         {
             let mut paths = vec![dir.path().join(filename)];
-            let mut stem = stem.to_owned();
-            for _ in 1..8 {
+            let codec = xdzip_codec_native::NativeCodec {
+                format: if magic == *b"cone" {
+                    xdzip_codec_api::Format::Vhd
+                } else {
+                    xdzip_codec_api::Format::Vhdx
+                },
+            };
+            let (identity, mut parent) = codec.disk_identity(&mut file, control)?;
+            file.rewind().map_err(|_| ScanError::Io)?;
+            let mut visited = std::collections::BTreeSet::from([identity]);
+            let mut hint = stem.to_owned();
+            let mut versions = vec![version.clone()];
+            while let Some(required) = parent {
                 control.check()?;
-                stem.push_str(".parent");
-                let name = format!("{stem}.{suffix}");
-                if name.len() > 255 {
-                    break;
+                if paths.len() >= 8 {
+                    return Err(ScanError::Limit);
                 }
-                let next = dir.path().join(name);
-                let mut other = match open_companion(dir, &next) {
-                    Ok(f) => f,
-                    Err(ScanError::MissingVolume) => break,
-                    Err(e) => return Err(e),
+                if !visited.insert(required) {
+                    return Err(ScanError::Invalid);
+                }
+                hint.push_str(".parent");
+                // A user may disambiguate equal IDs with a same-directory leaf
+                // name. This never grants an embedded locator authority.
+                let manual = std::env::var_os("XDZIP_VHD_PARENT").filter(|_| paths.len() == 1);
+                let named = if let Some(name) = manual.as_ref() {
+                    let leaf = std::path::Path::new(name);
+                    if leaf.file_name() != Some(name.as_os_str())
+                        || name.to_string_lossy().contains(['/', ':', '\\'])
+                        || !leaf
+                            .extension()
+                            .is_some_and(|ext| ext.eq_ignore_ascii_case(suffix))
+                    {
+                        return Err(ScanError::Invalid);
+                    }
+                    dir.path().join(name)
+                } else {
+                    dir.path().join(format!("{hint}.{suffix}"))
                 };
-                let mut signature = [0u8; 8];
-                if other.read_exact(&mut signature).is_err() {
-                    break;
+                let probe = |path: &std::path::Path| -> Result<_, ScanError> {
+                    let mut candidate = open_companion(dir, path)?;
+                    let stamp = SourceVersion::read(&candidate)?;
+                    let ids = codec.disk_identity(&mut candidate, control)?;
+                    if SourceVersion::read(&candidate)? != stamp {
+                        return Err(ScanError::SourceChanged);
+                    }
+                    Ok((ids, stamp))
+                };
+                let mut chosen = None;
+                match probe(&named) {
+                    Ok(((id, next), stamp)) if id == required => {
+                        chosen = Some((named, next, stamp))
+                    }
+                    Ok(_) => return Err(ScanError::Invalid),
+                    Err(ScanError::MissingVolume) if manual.is_none() => {}
+                    Err(e) => return Err(e),
                 }
-                if magic == *b"vhdx" && &signature != b"vhdxfile" {
-                    break;
-                }
-                if magic == *b"cone" {
-                    other
-                        .seek(SeekFrom::End(-512))
-                        .map_err(|_| ScanError::Invalid)?;
-                    other
-                        .read_exact(&mut signature)
-                        .map_err(|_| ScanError::Invalid)?;
-                    if &signature != b"conectix" {
-                        break;
+                if chosen.is_none() {
+                    let mut candidates = 0;
+                    for (i, name) in dir.names().map_err(|_| ScanError::Io)?.enumerate() {
+                        if i >= 100000 {
+                            return Err(ScanError::Limit);
+                        }
+                        control.check()?;
+                        let path = dir.path().join(name.map_err(|_| ScanError::Io)?);
+                        if paths.contains(&path)
+                            || !path
+                                .extension()
+                                .is_some_and(|ext| ext.eq_ignore_ascii_case(suffix))
+                        {
+                            continue;
+                        }
+                        candidates += 1;
+                        if candidates > 32 {
+                            return Err(ScanError::Limit);
+                        }
+                        match probe(&path) {
+                            Ok(((id, next), stamp)) if id == required => {
+                                if chosen.replace((path, next, stamp)).is_some() {
+                                    return Err(ScanError::Invalid);
+                                }
+                            }
+                            Err(ScanError::Cancelled) => return Err(ScanError::Cancelled),
+                            Err(ScanError::SourceChanged) => return Err(ScanError::SourceChanged),
+                            _ => {}
+                        }
                     }
                 }
-                paths.push(next);
+                let (path, next, stamp) = chosen.ok_or(ScanError::MissingVolume)?;
+                paths.push(path);
+                versions.push(stamp);
+                parent = next;
             }
             if paths.len() > 1 {
                 let parts = admit_parts(dir, paths, filename, &version, control)?;
+                if parts
+                    .iter()
+                    .zip(versions)
+                    .any(|(part, stamp)| part.version != stamp)
+                {
+                    return Err(ScanError::SourceChanged);
+                }
                 let name = parts[0].path.clone();
                 let source = Self::split_source(parts, name, directory.ok_or(ScanError::Io)?);
                 source.validate()?;
@@ -594,6 +673,7 @@ impl Source {
             position: 0,
             tail: None,
             wim_images: None,
+            wim_pages: vec![],
             filename_encoding: None,
             ancestors: Vec::new(),
             parent_entry: 0,
@@ -642,6 +722,7 @@ impl Source {
             position: 0,
             tail: self.tail.clone(),
             wim_images: self.wim_images.clone(),
+            wim_pages: self.wim_pages.clone(),
             filename_encoding: self.filename_encoding,
             ancestors: self.ancestors.clone(),
             parent_entry: self.parent_entry,
@@ -847,6 +928,9 @@ impl Source {
     }
 }
 impl xdzip_codec_api::ReadSource for Source {
+    fn wim_pages(&self) -> &[xdzip_codec_api::WimPage] {
+        &self.wim_pages
+    }
     fn wim_images(&self) -> Option<&[u32]> {
         self.wim_images.as_deref()
     }
@@ -1158,6 +1242,24 @@ mod tests {
         ghost.read_to_end(&mut tail).unwrap();
         assert_eq!(tail, [0, 21, 42]);
         drop(ghost);
+        for i in 1..=2 {
+            g[4] = 1 + i;
+            g[8..16].copy_from_slice(&(512 + u64::from(i)).to_le_bytes());
+            g[512] = i;
+            std::fs::write(root.join(format!("test{i:03}.ghs")), g).unwrap();
+        }
+        let mut ghost = Source::open(&primary, &cancel).unwrap();
+        ghost.seek(SeekFrom::Start(512)).unwrap();
+        let mut tail = vec![];
+        ghost.read_to_end(&mut tail).unwrap();
+        assert_eq!(tail, [0, 1, 2]);
+        drop(ghost);
+        g[8] ^= 1;
+        std::fs::write(root.join("test002.ghs"), g).unwrap();
+        assert!(matches!(
+            Source::open(&primary, &cancel),
+            Err(ScanError::Invalid)
+        ));
         std::fs::remove_dir_all(root).unwrap();
     }
     #[test]

@@ -155,6 +155,20 @@ fn ghost_file_records_require_matching_names_payload_crc_and_trailer() {
     put64(&mut tail, 16, 11);
     record(&mut b, 35, &tail);
     assert_read(Format::Gho, &b, "DOCS/FILE.TXT");
+    for (method, packed) in [
+        (2, &[1, 0, 0, 0, 115, 97, 109, 112, 108, 101][..]),
+        (
+            10,
+            &[120, 218, 43, 78, 204, 45, 200, 73, 5, 0, 8, 222, 2, 131][..],
+        ),
+    ] {
+        let mut compressed = b.clone();
+        compressed[3] = method;
+        compressed[5123] = method;
+        compressed[offset - 2..offset].copy_from_slice(&(packed.len() as u16).to_le_bytes());
+        compressed.splice(offset..offset + 6, packed.iter().copied());
+        assert_read(Format::Gho, &compressed, "DOCS/FILE.TXT");
+    }
     b[offset] ^= 1;
     let codec = OpticalCodec {
         format: Format::Gho,
@@ -452,4 +466,109 @@ fn ext4_extents_do_not_escape_the_partition() {
     assert_read(Format::Vhd, &bytes, "1 - ext4/A");
     bytes[4096 + 11 * 128 + 60] = 32;
     failed(Format::Vhd, &bytes);
+}
+
+#[test]
+fn ghost_ntfs_separates_file_size_from_cluster_checksum() {
+    use crate::disk::ghost::checksum;
+    fn command(buf: &mut Vec<u8>, kind: u8, id: u64) {
+        let mut b = [0; 16];
+        b[0] = 14;
+        b[1] = kind;
+        put64(&mut b, 7, id);
+        b[15] = 15;
+        buf.extend(b);
+    }
+    fn number(buf: &mut Vec<u8>, tag: u8, n: u64) {
+        buf.push(tag);
+        buf.extend(n.to_le_bytes());
+        buf.push(if tag == 15 { 14 } else { 11 });
+    }
+    let mut b = vec![0; 5632];
+    b[..3].copy_from_slice(&[254, 239, 1]);
+    b[8..10].fill(1);
+    b[52] = 3;
+    b[64..66].fill(1);
+    b[67] = 18;
+    b.copy_within(0..512, 5120);
+    b[5122] = 4;
+    let mut header = [0u8; 2048];
+    header[2..6].copy_from_slice(b"GHPR");
+    header[529] = 2;
+    header[535..543].copy_from_slice(b"NTFS    ");
+    header[544] = 2;
+    header[545] = 1;
+    put64(&mut header, 572, 1024);
+    command(&mut b, 1, 0);
+    number(&mut b, 15, 2048);
+    b.extend(header);
+    number(&mut b, 10, u64::from(!checksum(!0, &header)));
+    for id in [5, 64] {
+        command(&mut b, 4, id);
+        number(&mut b, 15, 1024);
+        let mut mft = [0u8; 1024];
+        mft[..4].copy_from_slice(b"FILE");
+        mft[20] = 56;
+        mft[22] = if id == 5 { 3 } else { 1 };
+        let end = if id == 5 {
+            56
+        } else {
+            mft[56] = 48;
+            mft[60] = 112;
+            mft[72] = 82;
+            mft[76] = 24;
+            put64(&mut mft, 80, 5);
+            mft[144] = 8;
+            for (i, c) in b"file.bin".iter().enumerate() {
+                mft[146 + 2 * i] = *c;
+            }
+            mft[168] = 128;
+            mft[172] = 72;
+            mft[176] = 1;
+            put64(&mut mft, 216, 6);
+            put64(&mut mft, 224, 6);
+            240
+        };
+        mft[end..end + 4].fill(255);
+        mft[24] = (end + 8) as u8;
+        b.extend(mft);
+        if id == 5 {
+            number(&mut b, 10, 0);
+        }
+    }
+    command(&mut b, 32, 0);
+    command(&mut b, 2, 0);
+    number(&mut b, 15, 1);
+    let mut bytes = [42; 512];
+    bytes[..6].copy_from_slice(b"sample");
+    let offset = b.len();
+    b.extend(bytes);
+    number(&mut b, 10, u64::from(!checksum(!0, &bytes)));
+    b.resize(b.len() + 4608, 0);
+    b.extend([5, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0]);
+    b.extend([35, 0, 0, 0, 216, 24, 47, 1, 24, 0]);
+    b.extend(0u64.to_le_bytes());
+    b.extend(4619u64.to_le_bytes());
+    b.extend(11u64.to_le_bytes());
+    let codec = OpticalCodec {
+        format: Format::Gho,
+    };
+    for corrupt in [false, true] {
+        if corrupt {
+            b[offset + 511] ^= 1;
+        }
+        let mut source = Cursor::new(&b);
+        let ctrl = Cancellation::default();
+        let mut decoder = codec
+            .indexed_payload(&mut source, &ctrl, ScanLimits::default())
+            .unwrap();
+        let mut sink = Bytes(vec![]);
+        let result = decoder.decode_index(0, &mut sink, &ctrl);
+        if corrupt {
+            assert_eq!(result, Err(DecodeError::Integrity));
+        } else {
+            result.unwrap();
+            assert_eq!(sink.0, b"sample");
+        }
+    }
 }

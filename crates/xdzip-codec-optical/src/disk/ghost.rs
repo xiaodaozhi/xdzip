@@ -1,4 +1,4 @@
-//! Independent parsers for Ghost FAT file records and explicit sector streams.
+//! Independent parsers for Ghost FAT and NTFS file records and explicit sector streams.
 //! Never fall back from an unrecognized file layout to raw partition data.
 use super::*;
 use std::io::Read;
@@ -9,6 +9,8 @@ pub(crate) struct Block {
     packed: usize,
     method: u8,
     last: bool,
+    file: bool,
+    ntfs_len: usize,
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Piece {
@@ -18,19 +20,42 @@ pub(crate) struct Piece {
 }
 impl Piece {
     pub(crate) fn read(&self, r: &mut ImageReader<'_>) -> Result<Vec<u8>> {
+        self.read_checked(r, &mut 0)
+    }
+    pub(crate) fn read_checked(&self, r: &mut ImageReader<'_>, crc: &mut u32) -> Result<Vec<u8>> {
         let bytes = self.block.decode(r)?;
+        if self.block.ntfs_len != 0 {
+            if bytes.len() != self.block.ntfs_len {
+                return Err(Invalid);
+            }
+            *crc = !checksum(!*crc, &bytes);
+        } else if self.block.file {
+            *crc = checksum(*crc, &bytes);
+        }
+        if self.block.file && self.block.ntfs_len == 0 && bytes.len() != self.len {
+            return Err(Invalid);
+        }
         Ok(span(&bytes, self.offset, self.len)?.to_vec())
     }
 }
 impl Block {
     fn decode(self, r: &mut ImageReader<'_>) -> Result<Vec<u8>> {
         let raw = r.read_at(self.offset, self.packed)?;
+        if self.file {
+            return match self.method {
+                0 => Ok(raw),
+                2 if raw.len() > 4 && raw[0] == 1 => Ok(raw[4..].to_vec()),
+                2 if raw.len() > 4 && raw[0] == 0 => fast(&raw[4..]),
+                3..=10 => zlib(&raw),
+                _ => Err(Unsupported),
+            };
+        }
         let data = match self.method {
             0 => raw,
             _ if raw.len() <= 4 => return Err(Invalid),
             _ if raw[0] == 1 => raw[4..].to_vec(),
             2 => fast(&raw[4..])?,
-            3..=9 => zlib(&raw[4..])?,
+            3..=10 => zlib(&raw[4..])?,
             _ => return Err(Unsupported),
         };
         if data.is_empty()
@@ -129,7 +154,7 @@ fn record(r: &mut ImageReader<'_>, pos: u64) -> Result<(u32, u64)> {
     Ok((u32le(&h, 0)?, u16le(&h, 8)? as u64))
 }
 pub(super) fn open(r: &mut ImageReader<'_>, h: &[u8]) -> Result<Vec<Disk>> {
-    if h[..3] != [254, 239, 1] || !matches!(h[3], 0 | 2..=9) || h[8..].iter().any(|&x| x != 0) {
+    if h[..3] != [254, 239, 1] || !matches!(h[3], 0 | 2..=10) || h[8..].iter().any(|&x| x != 0) {
         return Err(Unsupported);
     }
     let mut pos = 512;
@@ -186,6 +211,8 @@ pub(super) fn open(r: &mut ImageReader<'_>, h: &[u8]) -> Result<Vec<Disk>> {
                 packed: n as usize - 2,
                 method: h[3],
                 last: false,
+                file: false,
+                ntfs_len: 0,
             });
             pos += n;
             continuation = false;
@@ -255,23 +282,72 @@ fn body(r: &mut ImageReader<'_>, pos: &mut u64, kind: u8, size: usize) -> Result
 }
 
 pub(super) fn files(r: &mut ImageReader<'_>, h: &[u8], out: &mut IndexBuilder) -> Result<()> {
-    // Only the stored, single FAT partition layout has a verified framing.
-    if h[..4] != [254, 239, 1, 0]
+    if h[..3] != [254, 239, 1]
+        || !matches!(h[3], 0 | 2..=10)
         || h[52] != 3
         || h[64..66] != [1, 1]
         || h[67] == 0
         || !h[67].is_multiple_of(2)
-        || r.parts().len() != 1
     {
         return Err(Unsupported);
     }
     let padding = u64::from(h[67]) * 256;
     let mut pos = 512 + padding;
     let part = r.read_at(pos, 512)?;
-    if part[..3] != [254, 239, 3] || part[3..66] != h[3..66] {
+    if part[..2] != [254, 239] || !matches!(part[2], 3 | 4) || part[3..66] != h[3..66] {
         return Err(Invalid);
     }
     pos += 512;
+    let end = r.len().checked_sub(34).ok_or(Invalid)?;
+    let mut trailer = end;
+    let tail = body(r, &mut trailer, 0x23, 24)?;
+    let spans = u64le(&tail, 0)?;
+    let total = u64le(&tail, 16)?;
+    let catalog = total
+        .checked_sub(spans)
+        .and_then(|n| n.checked_sub(10))
+        .ok_or(Invalid)?;
+    if catalog > 65535 || spans > 65545 || u64le(&tail, 8)? != padding + total {
+        return Err(Invalid);
+    }
+    let stop = end.checked_sub(padding + total).ok_or(Invalid)?;
+    let table = r.read_at(stop + padding, 10)?;
+    if table[0] != 5
+        || u16le(&table, 8)? as u64 != catalog
+        || (part[2] == 3 && record(r, stop + padding)? != (5, catalog))
+    {
+        return Err(Invalid);
+    }
+    let parts = r.parts();
+    if spans != 0 {
+        let mut cursor = end - spans;
+        let data = body(
+            r,
+            &mut cursor,
+            0x24,
+            spans.checked_sub(10).ok_or(Invalid)? as usize,
+        )?;
+        let mut offset = 0;
+        // Offsets count logical bytes. Continuation headers are never payload.
+        let mut logical = r.len();
+        for &size in parts.iter().rev() {
+            logical = logical.checked_sub(size).ok_or(Invalid)?;
+            if u64le(&data, offset)? != logical {
+                return Err(Invalid);
+            }
+            offset += 8;
+            // Embedded paths are descriptive only. The host already vetted every part.
+            offset += data[offset..].iter().position(|&x| x == 0).ok_or(Invalid)? + 1;
+        }
+        if offset != data.len() || cursor != end {
+            return Err(Invalid);
+        }
+    } else if parts.len() != 1 {
+        return Err(Invalid);
+    }
+    if part[2] == 4 {
+        return ntfs_files(r, pos, stop, h[3], out);
+    }
     let boot = body(r, &mut pos, 0x17, 512)?;
     if boot[510..] != [85, 170]
         || u16le(&boot, 11)? != 512
@@ -279,17 +355,11 @@ pub(super) fn files(r: &mut ImageReader<'_>, h: &[u8], out: &mut IndexBuilder) -
     {
         return Err(Unsupported);
     }
-    let end = r.len().checked_sub(34).ok_or(Invalid)?;
-    let mut trailer = end;
-    let tail = body(r, &mut trailer, 0x23, 24)?;
-    let catalog = u64le(&tail, 16)?.checked_sub(10).ok_or(Invalid)?;
-    if catalog > u16::MAX as u64 || u64le(&tail, 8)? != padding + catalog + 10 {
-        return Err(Invalid);
-    }
-    let stop = end.checked_sub(u64le(&tail, 8)?).ok_or(Invalid)?;
-    if record(r, stop + padding)? != (5, catalog) {
-        return Err(Invalid);
-    }
+    let sectors = match u16le(&boot, 19)? {
+        0 => u32le(&boot, 32)?,
+        n => u32::from(n),
+    };
+    let capacity = u64::from(sectors) * 512;
     let mut prefix = String::new();
     let mut parents = Vec::new();
     let mut long = vec![];
@@ -339,18 +409,28 @@ pub(super) fn files(r: &mut ImageReader<'_>, h: &[u8], out: &mut IndexBuilder) -
             let mut remaining = size;
             while remaining != 0 {
                 let (tag, n) = record(r, pos)?;
+                let decoded = remaining.min(BLOCK as u64);
                 if tag as u8 != 2
-                    || n != remaining.min(BLOCK as u64)
-                    || (tag & 256 != 0) != (remaining == n)
+                    || !(1..=33000).contains(&n)
+                    || (h[3] == 0 && n != decoded)
+                    || (tag & 256 != 0) != (remaining == decoded)
                     || pos + 10 + n > stop
                 {
                     return Err(Invalid);
                 }
-                extents.push(Extent::Data {
-                    offset: pos + 10,
-                    length: n,
-                });
-                remaining -= n;
+                extents.push(Extent::Ghost(Piece {
+                    block: Block {
+                        offset: pos + 10,
+                        packed: n as usize,
+                        method: h[3],
+                        last: remaining == decoded,
+                        file: true,
+                        ntfs_len: 0,
+                    },
+                    offset: 0,
+                    len: decoded as usize,
+                }));
+                remaining -= decoded;
                 pos += 10 + n;
             }
             let sums = body(r, &mut pos, 3, 20)?;
@@ -371,9 +451,311 @@ pub(super) fn files(r: &mut ImageReader<'_>, h: &[u8], out: &mut IndexBuilder) -
             },
             crc,
         )?;
+        out.describe(format!(
+            "FAT / {capacity} B / Ghost Z{}",
+            h[3].saturating_sub(1)
+        ))?;
     }
     if body(r, &mut pos, 0x17, 512)? != boot || pos != stop {
         return Err(Invalid);
+    }
+    Ok(())
+}
+
+// NTFS partition dumps store MFT records with sector fixups already applied.
+// The stream is a sequence of typed commands. Never hunt for a magic string
+// inside file data. Only stream blocks may be skipped during enumeration.
+struct Stream {
+    pos: u64,
+    stop: u64,
+    method: u8,
+    blocks: usize,
+}
+impl Stream {
+    fn block(&mut self, r: &mut ImageReader<'_>, len: usize) -> Result<Block> {
+        self.blocks += 1;
+        if self.blocks > 4_000_000 {
+            return Err(Limit);
+        }
+        let packed = if self.method == 0 {
+            len
+        } else {
+            let n = u16le(&r.read_at(self.pos, 2)?, 0)? as usize;
+            self.pos += 2;
+            n.checked_sub(2).ok_or(Invalid)?
+        };
+        if !(1..=33000).contains(&packed) || self.pos + packed as u64 > self.stop {
+            return Err(Invalid);
+        }
+        let offset = self.pos;
+        self.pos += packed as u64;
+        Ok(Block {
+            offset,
+            packed,
+            method: self.method,
+            last: true,
+            file: true,
+            ntfs_len: len,
+        })
+    }
+    fn data(&mut self, r: &mut ImageReader<'_>, n: usize) -> Result<Vec<u8>> {
+        let b = self.block(r, n)?.decode(r)?;
+        if b.len() != n {
+            return Err(Invalid);
+        }
+        Ok(b)
+    }
+    fn command(&mut self, r: &mut ImageReader<'_>) -> Result<Vec<u8>> {
+        let n = if self.method == 0 && r.read_at(self.pos, 1)?[0] != 14 {
+            10
+        } else {
+            16
+        };
+        let b = self.block(r, n)?.decode(r)?;
+        if !matches!(
+            (b.len(), b.first(), b.last()),
+            (16, Some(14), Some(15)) | (10, Some(15), Some(14)) | (10, Some(10), Some(11))
+        ) {
+            return Err(Invalid);
+        }
+        Ok(b)
+    }
+    fn length(&mut self, r: &mut ImageReader<'_>) -> Result<u64> {
+        let b = self.command(r)?;
+        if b[0] != 15 {
+            return Err(Invalid);
+        }
+        u64le(&b, 1)
+    }
+}
+fn ntfs_files(
+    r: &mut ImageReader<'_>,
+    pos: u64,
+    stop: u64,
+    method: u8,
+    out: &mut IndexBuilder,
+) -> Result<()> {
+    use std::collections::{BTreeMap, BTreeSet};
+    let mut s = Stream {
+        pos,
+        stop,
+        method: 0,
+        blocks: 0,
+    };
+    let start = s.command(r)?;
+    if start[..2] != [14, 1] || s.length(r)? != 2048 {
+        return Err(Unsupported);
+    }
+    let header = s.data(r, 2048)?;
+    let sum = s.command(r)?;
+    if sum[0] != 10
+        || u64le(&sum, 1)? != u64::from(!checksum(!0, &header))
+        || &header[2..6] != b"GHPR"
+        || u32le(&header, 528)? != 512
+    {
+        return Err(Invalid);
+    }
+    let boot = &header[532..1044];
+    let cluster = u64::from(u16le(boot, 11)?) * u64::from(boot[13]);
+    if &boot[3..11] != b"NTFS    "
+        || !(512..=65536).contains(&cluster)
+        || !cluster.is_power_of_two()
+    {
+        return Err(Unsupported);
+    }
+    let capacity = u64le(boot, 40)?
+        .checked_mul(u64::from(u16le(boot, 11)?))
+        .ok_or(Invalid)?;
+    s.method = method;
+    let mut nodes = BTreeMap::new();
+    let mut children = BTreeMap::<u64, Vec<(String, u64)>>::new();
+    let mut budget = 128usize << 20;
+    let mut root = None;
+    while s.pos < stop {
+        r.check()?;
+        let tag = s.command(r)?;
+        if tag[0] != 14 || !matches!(tag[1], 4 | 8) {
+            return Err(Unsupported);
+        }
+        let id = u64le(&tag, 7)?;
+        let length = s.length(r)?;
+        if !matches!(length, 512 | 1024 | 2048 | 4096) {
+            return Err(Unsupported);
+        }
+        let rec = s.data(r, length as usize)?;
+        if tag[1] == 8 {
+            continue;
+        }
+        let mut streams = 0;
+        let mut pieces = vec![];
+        let mut allocated = 0u64;
+        let crc = loop {
+            let cmd = s.command(r)?;
+            if cmd[0] == 10 {
+                break u32::try_from(u64le(&cmd, 1)?).map_err(|_| Invalid)?;
+            }
+            if cmd[0] != 14 {
+                return Err(Invalid);
+            }
+            streams += 1;
+            if cmd[1] == 64 {
+                continue;
+            }
+            if cmd[1] != 32 || s.command(r)?[..2] != [14, 2] {
+                return Err(Unsupported);
+            }
+            let mut bytes = s.length(r)?.checked_mul(cluster).ok_or(Limit)?;
+            allocated = allocated.checked_add(bytes).ok_or(Limit)?;
+            if allocated > capacity {
+                return Err(Limit);
+            }
+            while bytes != 0 {
+                r.check()?;
+                let len = bytes.min(BLOCK as u64) as usize;
+                let block = s.block(r, len)?;
+                if id >= 16 {
+                    budget = budget
+                        .checked_sub(std::mem::size_of::<Extent>())
+                        .ok_or(Limit)?;
+                    pieces.push(Extent::Ghost(Piece {
+                        block,
+                        offset: 0,
+                        len,
+                    }));
+                }
+                bytes -= len as u64;
+            }
+        };
+        if id < 16 && id != 5 {
+            continue;
+        }
+        if &rec[..4] != b"FILE" || id >> 48 != 0 {
+            return Err(Invalid);
+        }
+        let flags = u16le(&rec, 22)?;
+        if flags & 1 == 0 || u64le(&rec, 32)? != 0 {
+            continue;
+        }
+        let key = id | (u64::from(u16le(&rec, 16)?) << 48);
+        let directory = flags & 2 != 0;
+        if id == 5 && directory {
+            root = Some(key);
+        }
+        let mut node = Node {
+            name: vec![],
+            directory,
+            link: false,
+            special: false,
+            size: 0,
+            modified_dos: 0,
+            extents: vec![],
+        };
+        let mut expected = None;
+        let mut data = None;
+        budget = budget.checked_sub(256).ok_or(Limit)?;
+        for a in ntfs::attrs(&rec)? {
+            match u32le(a, 0)? {
+                0x10 => {
+                    let info = ntfs::resident(a)?;
+                    node.modified_dos = xdzip_codec_api::time::filetime_dos_utc(u64le(info, 8)?);
+                    let attr = u32le(info, 32)?;
+                    node.link = attr & 1024 != 0;
+                    node.special |= attr & 0x4000 != 0;
+                }
+                0x30 if id != 5 => {
+                    let value = ntfs::resident(a)?;
+                    if value.get(65) == Some(&2) {
+                        continue;
+                    }
+                    let name = utf16(span(
+                        value,
+                        66,
+                        2 * usize::from(*value.get(64).ok_or(Invalid)?),
+                    )?)?;
+                    budget = budget.checked_sub(name.len() + 64).ok_or(Limit)?;
+                    children
+                        .entry(u64le(value, 0)?)
+                        .or_default()
+                        .push((name, key));
+                }
+                0x80 if a[9] == 0 => {
+                    node.special |= data.replace(a).is_some() || u16le(a, 12)? != 0;
+                }
+                0xc0 => node.link = true,
+                0x20 => node.special = true,
+                _ => {}
+            }
+        }
+        if !directory && !node.special && !node.link {
+            match data {
+                Some(a) if a[8] == 0 => {
+                    let bytes = ntfs::resident(a)?;
+                    budget = budget.checked_sub(bytes.len()).ok_or(Limit)?;
+                    node.size = bytes.len() as u64;
+                    if !bytes.is_empty() {
+                        node.extents.push(Extent::Inline(bytes.to_vec()));
+                    }
+                }
+                Some(a) if a[8] == 1 && streams == 1 && !pieces.is_empty() => {
+                    node.size = u64le(a, 48)?;
+                    if node.size > allocated
+                        || u64le(a, 56)? != node.size
+                        || allocated - node.size >= cluster
+                    {
+                        return Err(Unsupported);
+                    }
+                    let Some(Extent::Ghost(last)) = pieces.last_mut() else {
+                        return Err(Invalid);
+                    };
+                    last.len = last
+                        .len
+                        .checked_sub((allocated - node.size) as usize)
+                        .ok_or(Invalid)?;
+                    node.extents = pieces;
+                    expected = Some(crc);
+                }
+                _ => node.special = true,
+            }
+        }
+        if nodes.insert(key, (node, expected)).is_some() {
+            return Err(Invalid);
+        }
+    }
+    let mut todo = vec![(root.ok_or(Invalid)?, String::new(), 0)];
+    let mut seen = BTreeSet::new();
+    while let Some((parent, prefix, depth)) = todo.pop() {
+        if !seen.insert(parent) {
+            return Err(Invalid);
+        }
+        if depth > 256 || prefix.len() > 4096 {
+            return Err(Limit);
+        }
+        for (leaf, key) in children.remove(&parent).unwrap_or_default() {
+            let (item, crc) = nodes.get(&key).ok_or(Invalid)?;
+            let mut name = format!("{prefix}{leaf}");
+            if item.directory {
+                name.push('/');
+                if !item.link {
+                    todo.push((key, name.clone(), depth + 1));
+                }
+            }
+            out.push_ghost(
+                Node {
+                    name: name.into_bytes(),
+                    directory: item.directory,
+                    link: item.link,
+                    special: item.special,
+                    size: item.size,
+                    modified_dos: item.modified_dos,
+                    extents: item.extents.clone(),
+                },
+                *crc,
+            )?;
+            out.describe(format!(
+                "NTFS / {capacity} B / Ghost Z{}",
+                method.saturating_sub(1)
+            ))?;
+        }
     }
     Ok(())
 }

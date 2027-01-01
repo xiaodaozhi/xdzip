@@ -24,6 +24,7 @@ pub(super) fn open(r: &mut ImageReader<'_>) -> Result<Disk> {
     match be(&h, 60) {
         2 if size == tail && wide(&h, 16) == u64::MAX => {
             return Ok(Disk {
+                fixed: true,
                 ghost: vec![],
                 size,
                 sector: 512,
@@ -79,6 +80,7 @@ pub(super) fn open(r: &mut ImageReader<'_>) -> Result<Disk> {
         return Err(Invalid);
     }
     Ok(Disk {
+        fixed: false,
         ghost: vec![],
         size,
         sector: 512,

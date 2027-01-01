@@ -362,15 +362,56 @@ impl NativeCodec {
         password: Option<&str>,
     ) -> Result<Vec<Entry>, Fault> {
         control.check().map_err(|_| Fault::Cancelled)?;
+        self.scan_request(source, control, limits, password, None, 0)
+    }
+    /// Ask the isolated disk parser for the layer ID and its required parent.
+    pub fn disk_identity(
+        &self,
+        source: &mut dyn ReadSource,
+        control: &Cancellation,
+    ) -> Result<(u128, Option<u128>), ScanError> {
+        if !matches!(self.format, Format::Vhd | Format::Vhdx) {
+            return Err(ScanError::Unsupported);
+        }
+        let rows = self
+            .scan_request(
+                source,
+                control,
+                ScanLimits::for_catalog(self.format),
+                None,
+                None,
+                u64::MAX,
+            )
+            .map_err(scan_error)?;
+        let [row] = rows.as_slice() else {
+            return Err(ScanError::Invalid);
+        };
+        let name = &row.display_name;
+        if name.len() != 64 || !name.bytes().all(|x| x.is_ascii_hexdigit()) {
+            return Err(ScanError::Invalid);
+        }
+        let parse = |s: &str| u128::from_str_radix(s, 16).map_err(|_| ScanError::Invalid);
+        let parent = parse(&name[32..])?;
+        Ok((parse(&name[..32])?, (parent != 0).then_some(parent)))
+    }
+    fn scan_request(
+        &self,
+        source: &mut dyn ReadSource,
+        control: &Cancellation,
+        limits: ScanLimits,
+        password: Option<&str>,
+        page: Option<&[u32]>,
+        selected: u64,
+    ) -> Result<Vec<Entry>, Fault> {
         let length = source_call(control, || source.seek(SeekFrom::End(0)))?;
         let request = Zeroizing::new(self.request(
             0,
             length,
             password,
-            0,
+            selected,
             limits,
             (source.volume_lengths(), source.volume_names()),
-            source.wim_images(),
+            page.or_else(|| source.wim_images()),
         )?);
         let mut worker = Worker::start(&request, control)?;
         let mut remaining = limits.read_bytes;
@@ -684,6 +725,7 @@ struct NativeReader<'a> {
     codec: NativeCodec,
     source: &'a mut dyn ReadSource,
     snapshot: Vec<Entry>,
+    page: Option<xdzip_codec_api::WimPage>,
     password: Option<Zeroizing<String>>,
     read_remaining: u64,
     worker: Option<Worker>,
@@ -709,18 +751,24 @@ impl PayloadCodec for NativeCodec {
         control: &'a Cancellation,
         password: Option<&str>,
     ) -> Result<Box<dyn PayloadReader + 'a>, DecodeError> {
-        let rows = self
-            .scan_internal(
-                source,
-                control,
-                ScanLimits::for_catalog(self.format),
-                password,
-            )
-            .map_err(decode_error)?;
-        if rows != snapshot {
-            return Err(DecodeError::Integrity);
-        }
+        let rows = if self.format == Format::Wim && !source.wim_pages().is_empty() {
+            Vec::new()
+        } else {
+            let rows = self
+                .scan_internal(
+                    source,
+                    control,
+                    ScanLimits::for_catalog(self.format),
+                    password,
+                )
+                .map_err(decode_error)?;
+            if rows != snapshot {
+                return Err(DecodeError::Integrity);
+            }
+            rows
+        };
         Ok(Box::new(NativeReader {
+            page: None,
             codec: Self {
                 format: self.format,
             },
@@ -758,11 +806,58 @@ impl PayloadReader for NativeReader<'_> {
             .get()
             .checked_sub(1)
             .ok_or(DecodeError::Integrity)?;
+        // Re-read only the owning image page, then match the exact physical
+        // record before accepting bytes. A page switch also ends a decode batch.
+        let mut request = None;
+        let mut index = index;
+        if self.codec.format == Format::Wim && !self.source.wim_pages().is_empty() {
+            let page = self
+                .source
+                .wim_pages()
+                .iter()
+                .find(|p| (p.start..p.start + p.count).contains(&(index as usize)))
+                .copied()
+                .ok_or(DecodeError::Integrity)?;
+            request = Some(page.request);
+            if self.page != Some(page) {
+                self.worker = None;
+                self.last_index = None;
+                self.page = None;
+                self.snapshot.clear();
+                let mut rows = self
+                    .codec
+                    .scan_request(
+                        self.source,
+                        control,
+                        ScanLimits::for_catalog(Format::Wim),
+                        None,
+                        Some(page.request.as_ref().map_or(&[][..], |ids| ids.as_slice())),
+                        0,
+                    )
+                    .map_err(decode_error)?;
+                if rows.len() != page.count {
+                    return Err(DecodeError::Integrity);
+                }
+                for (i, row) in rows.iter_mut().enumerate() {
+                    row.id = ((page.start + i + 1) as u64)
+                        .try_into()
+                        .map_err(|_| DecodeError::Integrity)?;
+                }
+                self.snapshot = rows;
+                self.page = Some(page);
+            }
+            index -= page.start as u64;
+        }
         if self.snapshot.get(index as usize) != Some(entry) {
             return Err(DecodeError::Integrity);
         }
         if !entry.size_known || entry.link || entry.warning {
             return Err(DecodeError::Unsupported);
+        }
+        // WIM resources have strictly positive lengths. The authenticated
+        // metadata page already verified this empty entry and its identity.
+        if self.page.is_some() && self.codec.format == Format::Wim && entry.size == 0 {
+            return control.check().map_err(|_| DecodeError::Cancelled);
         }
         let password_option = password.or(self.password.as_ref().map(|secret| secret.as_str()));
         let password = password_option.unwrap_or("");
@@ -793,7 +888,11 @@ impl PayloadReader for NativeReader<'_> {
                         index,
                         ScanLimits::for_catalog(self.codec.format),
                         (self.source.volume_lengths(), self.source.volume_names()),
-                        self.source.wim_images(),
+                        match &request {
+                            Some(Some(ids)) => Some(ids),
+                            Some(None) => Some(&[]),
+                            None => self.source.wim_images(),
+                        },
                     )
                     .map_err(decode_error)?,
             );

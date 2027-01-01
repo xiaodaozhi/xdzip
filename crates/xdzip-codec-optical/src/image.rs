@@ -225,6 +225,18 @@ impl IndexBuilder {
     pub(crate) fn push(&mut self, node: Node) -> Result<(), ScanError> {
         self.push_with_origin(node, false)
     }
+    pub(crate) fn describe(&mut self, text: String) -> Result<(), ScanError> {
+        if text.len() > 128 {
+            return Err(ScanError::Limit);
+        }
+        self.records
+            .last_mut()
+            .ok_or(ScanError::Invalid)?
+            .entry
+            .details
+            .attributes = Some(text);
+        Ok(())
+    }
     pub(crate) fn push_unlabelled(&mut self, node: Node) -> Result<(), ScanError> {
         self.push_with_origin(node, true)
     }

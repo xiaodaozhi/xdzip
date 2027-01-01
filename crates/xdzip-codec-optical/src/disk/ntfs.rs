@@ -20,7 +20,7 @@ fn fixup(b: &mut [u8]) -> Result<()> {
     }
     Ok(())
 }
-fn attrs(b: &[u8]) -> Result<Vec<&[u8]>> {
+pub(super) fn attrs(b: &[u8]) -> Result<Vec<&[u8]>> {
     let mut p = u16le(b, 20)? as usize;
     let used = span(b, 0, u32le(b, 24)? as usize)?;
     if p < 42 {
@@ -37,7 +37,7 @@ fn attrs(b: &[u8]) -> Result<Vec<&[u8]>> {
     }
     Ok(items)
 }
-fn resident(a: &[u8]) -> Result<&[u8]> {
+pub(super) fn resident(a: &[u8]) -> Result<&[u8]> {
     if a[8] != 0 {
         return Err(Unsupported);
     }

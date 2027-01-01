@@ -50,7 +50,7 @@
 | TLZ | 別名/配置 | LZMA 過濾的 TAR 別名。 |
 | TXZ | 別名/配置 | XZ 過濾的 TAR 別名。 |
 | UDF | 已准入 | 可建立 [UDF 1.02](iso-creation.md) 資料映像。現有的 UDF 和混合映像唯讀。 |
-| WIM | 已准入 | 支援 WIM、SWM 的無壓縮、32 KiB 分塊 XPRESS 和 LZX，以及 LZMS 和單一 LZMS 固實資源的 ESD。目錄可顯示映像名稱、架構和版本。桌面版先列出映像，選取映像後再載入目錄。根目錄搜尋及整包操作需要完整索引。 |
+| WIM | 已准入 | 支援 WIM、SWM 的無壓縮、32 KiB 分塊 XPRESS 和 LZX，以及 LZMS 和單一 LZMS 固實資源的 ESD。目錄可顯示映像名稱、架構和版本。桌面版先列出映像，選取映像後再載入目錄。根目錄搜尋和整包測試使用分頁索引，最多 100 萬筆。大型索引需要私人暫存空間。 |
 | XPI | 別名/配置 | XPI 字尾下的 ZIP 內容，仍以內容驗證為準。 |
 | XZ | 已准入 | XZ 和 TAR.XZ，覆蓋 LZMA2、宣告校驗及已准入過濾器。 |
 | Z | 已准入 | Unix compress LZW 和 TAR.Z/TAZ 別名。 |

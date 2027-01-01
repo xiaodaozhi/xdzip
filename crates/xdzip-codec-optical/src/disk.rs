@@ -21,6 +21,7 @@ use xdzip_compression::Crc32;
 const MIB: u64 = 1 << 20;
 #[derive(Default)]
 struct Disk {
+    fixed: bool,
     identity: u128,
     expected: Option<u128>,
     parent: Option<Box<Disk>>,
@@ -254,6 +255,38 @@ fn is_fs(b: &[u8]) -> Option<&'static str> {
         None
     }
 }
+pub(super) fn identity(
+    reader: &mut ImageReader<'_>,
+    format: Format,
+    limits: ScanLimits,
+) -> Result<Index> {
+    let disk = match format {
+        Format::Vhd => vhd::open(reader)?,
+        Format::Vhdx => vhdx::open(reader)?,
+        _ => return Err(Unsupported),
+    };
+    if disk.expected == Some(0) {
+        return Err(Invalid);
+    }
+    let mut out = IndexBuilder::new(format, limits);
+    // Two fixed-width hexadecimal IDs. Never return an embedded path to the host.
+    out.push(Node {
+        name: format!(
+            "{:032x}{:032x}",
+            disk.identity,
+            disk.expected.unwrap_or_default()
+        )
+        .into_bytes(),
+        directory: false,
+        link: false,
+        special: false,
+        size: 0,
+        modified_dos: 0,
+        extents: vec![],
+    })?;
+    Ok(out.finish())
+}
+
 pub(super) fn scan(
     reader: &mut ImageReader<'_>,
     format: Format,
@@ -282,6 +315,7 @@ pub(super) fn scan(
         return Err(Invalid);
     }
     let mut layers = vec![];
+    let mut seen = std::collections::BTreeSet::new();
     let mut start = 0;
     let mut total_blocks = 0;
     for size in parts {
@@ -290,6 +324,9 @@ pub(super) fn scan(
             Format::Vhd => vhd::open(reader)?,
             _ => vhdx::open(reader)?,
         };
+        if !seen.insert(layer.identity) {
+            return Err(Invalid);
+        }
         total_blocks += layer.blocks.len();
         if total_blocks > 2_000_000 {
             return Err(Limit);
@@ -335,6 +372,12 @@ fn scan_disk(
     number: Option<usize>,
     out: &mut IndexBuilder,
 ) -> Result<()> {
+    let mut depth = 1;
+    let mut ancestor = disk.parent.as_deref();
+    while let Some(layer) = ancestor {
+        depth += 1;
+        ancestor = layer.parent.as_deref();
+    }
     let mut vol = Volume {
         reader,
         disk: &disk,
@@ -374,6 +417,24 @@ fn scan_disk(
             modified_dos: 0,
             extents: vec![],
         })?;
+        out.describe(format!(
+            "#{id} / {} / {} B / LBA {} / {} B / {} × {depth}",
+            kind.unwrap_or("?"),
+            vol.size,
+            a,
+            disk.sector,
+            if disk.ghost.is_empty() {
+                if disk.parent.is_some() {
+                    "Diff"
+                } else if disk.fixed {
+                    "Fixed"
+                } else {
+                    "Dynamic"
+                }
+            } else {
+                "Ghost"
+            }
+        ))?;
         match kind {
             Some("ext4") => ext4::scan(&mut vol, name, out)?,
             Some("exFAT") => exfat::scan(&mut vol, &bs, name, out)?,

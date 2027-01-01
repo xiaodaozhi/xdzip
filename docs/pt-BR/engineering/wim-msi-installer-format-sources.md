@@ -13,15 +13,15 @@ Esta página descreve referências técnicas, restrições de licença e requisi
 - Implementação de referência: `ebiggers/wimlib`, commit `cd5e231c348c255ae5088873b5a66ee0eb96fa07`.
 - O repositório oferece GPLv3+ para o projeto e uma opção LGPL-2.1+ condicionada para a biblioteca. A opção LGPL depende de que componentes de terceiros, como `libntfs-3g`, não imponham os termos da GPL.
 
-WIM e SWM sem compressão, com XPRESS/LZX em blocos de 32 KiB ou LZMS e ESD com um grupo sólido LZMS. O nome, a arquitetura e a versão podem ser exibidos. O aplicativo exibe as imagens e carrega os diretórios ao selecionar uma delas. A pesquisa na raiz e as operações no arquivo inteiro exigem o índice completo.
+WIM e SWM sem compressão, com XPRESS/LZX em blocos de 32 KiB ou LZMS e ESD com um grupo sólido LZMS. O nome, a arquitetura e a versão podem ser exibidos. O aplicativo exibe as imagens e carrega os diretórios ao selecionar uma delas. A pesquisa na raiz e a verificação usam um índice paginado de até um milhão de entradas. Índices grandes exigem espaço temporário privado.
 
 **VHD, VHDX, GHO**
 
-VHD/VHDX fixos, dinâmicos e diferenciais com FAT, exFAT, NTFS (LZNT1) ou ext4 com extensões e desmontagem limpa. Fluxos de setores GHO/GHS experimentais. Também lê registros de arquivos sem compactação de uma única partição FAT em um único GHO.
+VHD/VHDX fixos, dinâmicos e diferenciais com FAT, exFAT, NTFS (LZNT1) ou ext4 com extensões e desmontagem limpa. Fluxos de setores GHO/GHS experimentais. Lê arquivos FAT e NTFS de uma partição do Ghost 11.5.1 sem compactação ou com compactação rápida ou alta, inclusive volumes GHS.
 
-Abra `disk.gho` junto às partes consecutivas a partir de `disk001.ghs`. Outros layouts de registros e imagens criptografadas não são compatíveis. Coloque o pai de `disk.vhdx` na mesma pasta como `disk.parent.vhdx`. A regra também vale para VHD. Os IDs são verificados em até oito níveis. O log é reproduzido em memória sem ampliar o arquivo.
+Abra `disk.gho` ao lado de `disk001.ghs` ou `disk0001.ghs`. Não há suporte a criptografia nem a outras estruturas do Ghost. Nomes curtos FAT usam GBK e, em caso de falha, CP437. A coluna de atributos mostra detalhes da imagem. Use `disk.parent.vhdx` ou informe em `XDZIP_VHD_PARENT` o nome do arquivo pai na mesma pasta. Caso contrário, o XDZip procura um ID correspondente único em até 32 arquivos da pasta. A regra também vale para VHD, com até oito níveis. A reprodução do log em memória não pode ampliar o disco.
 
-O índice aceita até 250 mil entradas e lê até 512 MiB de metadados. A tabela mestra NTFS é lida por páginas até 384 MiB. Os limites de seleção permanecem. Os recursos WIM são verificados com SHA-1. Sem montagem nem gravação na origem.
+Em VHD, VHDX e Ghost, o índice aceita até 250 mil entradas e lê até 512 MiB de metadados. A tabela mestra NTFS é lida por páginas até 384 MiB. Os limites de seleção permanecem. Os recursos WIM são verificados com SHA-1. Sem montagem nem gravação na origem.
 
 <a name="xdzip-compound-file-and-msi"></a>
 

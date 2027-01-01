@@ -101,7 +101,9 @@ impl Archive {
             return Err("invalid_selection");
         }
         let totals = if let Some(disk) = &self.disk {
-            if self.format != Format::Zip || disk.len() as u64 != disk.totals.records {
+            if !matches!(self.format, Format::Zip | Format::Wim)
+                || disk.len() as u64 != disk.totals.records
+            {
                 return Err("integrity_error");
             }
             disk.totals
@@ -210,6 +212,9 @@ impl xdzip_codec_api::ReadSource for Counted<'_> {
     }
     fn source_name_hint(&self) -> Option<&str> {
         xdzip_codec_api::ReadSource::source_name_hint(self.source)
+    }
+    fn wim_pages(&self) -> &[xdzip_codec_api::WimPage] {
+        xdzip_codec_api::ReadSource::wim_pages(self.source)
     }
     fn wim_images(&self) -> Option<&[u32]> {
         xdzip_codec_api::ReadSource::wim_images(self.source)
@@ -394,7 +399,9 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
                     stats.record(&entry.display_name, entry.size, "completed", "");
                     Ok(())
                 };
-            if let Some(disk) = &job.disk {
+            if let Some(disk) = &job.disk
+                && job.format == Format::Zip
+            {
                 let mut reader = xdzip_codec_zip::ZipCodec
                     .open_indexed_check(&mut input, disk.len(), &control.cancel)
                     .map_err(decoding)?;
@@ -425,8 +432,19 @@ pub(crate) fn run(job: Job, id: u64, control: &Control, publish: &mut dyn FnMut(
                     job.password.as_ref(),
                 )
                 .map_err(decoding)?;
-                for entry in job.rows.iter() {
-                    verify(entry, decoder.as_mut())?;
+                if let Some(disk) = &job.disk {
+                    for offset in (0..disk.len()).step_by(4096) {
+                        let page = disk
+                            .physical_page(offset, (disk.len() - offset).min(4096), &control.cancel)
+                            .map_err(crate::service::scan_error)?;
+                        for entry in &page {
+                            verify(entry, decoder.as_mut())?;
+                        }
+                    }
+                } else {
+                    for entry in job.rows.iter() {
+                        verify(entry, decoder.as_mut())?;
+                    }
                 }
             }
             Ok(())

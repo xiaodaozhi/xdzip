@@ -245,6 +245,7 @@ pub(super) fn open(r: &mut ImageReader<'_>) -> Result<Disk> {
         }
     }
     Ok(Disk {
+        fixed: u32le(params, 4)? == 1,
         identity: guid(&h[32..48]),
         expected,
         maps,

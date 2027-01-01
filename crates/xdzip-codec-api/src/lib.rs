@@ -15,6 +15,13 @@ use xdzip_domain::identity::EntryId;
 
 /// Seekable input supplied by the host; codecs do not open arbitrary paths.
 pub trait ReadSource: Read + Seek {
+    /// Mapping from global entry ordinals to bounded WIM worker pages.
+    fn wim_pages(&self) -> &[WimPage] {
+        &[]
+    }
+    /// A leading zero requests a bounded page [0, image, skip, mode].
+    /// Mode 1 includes the root in catalog order. Modes 0 and 2..=257
+    /// exclude it in breadth-first order, with 0 for all levels or depth + 1.
     /// For interactive multi-image WIMs, publish roots first, then these
     /// one-based images in order. None requests the complete original catalog.
     fn wim_images(&self) -> Option<&[u32]> {
@@ -96,6 +103,17 @@ impl Cancellation {
 
 /// Default record/task admission; streaming ZIP indexing has a separate larger bound.
 pub const MAX_ENTRIES: usize = 100_000;
+
+/// One WIM image may require multiple private worker requests.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WimPage {
+    /// Global zero-based starting ordinal.
+    pub start: usize,
+    /// Verified row count in this page.
+    pub count: usize,
+    /// Empty for roots, otherwise a bounded one-image worker request.
+    pub request: Option<[u32; 4]>,
+}
 
 /// EGG entry composed of blocks with different on-disk compression methods.
 pub const EGG_MIXED_METHOD: u16 = 256;

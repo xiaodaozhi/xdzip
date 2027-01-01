@@ -174,6 +174,9 @@ impl ReadSource for Source<'_> {
     fn source_name_hint(&self) -> Option<&str> {
         self.source.source_name_hint()
     }
+    fn wim_pages(&self) -> &[xdzip_codec_api::WimPage] {
+        xdzip_codec_api::ReadSource::wim_pages(self.source)
+    }
     fn wim_images(&self) -> Option<&[u32]> {
         xdzip_codec_api::ReadSource::wim_images(self.source)
     }

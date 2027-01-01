@@ -1521,6 +1521,9 @@ fn iso_extent_above_four_gib_reads_host_sparse_source_without_large_allocations(
 }
 
 fn two_image_wim(files: usize) -> Vec<u8> {
+    image_set(files, 2)
+}
+fn image_set(files: usize, count: usize) -> Vec<u8> {
     use sha1::{Digest, Sha1};
     let mut image = vec![0u8; 208];
     image[..8].copy_from_slice(b"MSWIM\0\0\0");
@@ -1529,9 +1532,9 @@ fn two_image_wim(files: usize) -> Vec<u8> {
     image[14] = 1;
     image[40] = 1;
     image[42] = 1;
-    image[44] = 2;
+    image[44] = count as u8;
     let mut table = vec![];
-    for (tag, payload) in [("A", b"one"), ("B", b"two")] {
+    for (tag, payload) in [("A", b"one"), ("B", b"two")].into_iter().take(count) {
         let mut meta = vec![0; 120 + 120 * files + 8];
         meta[0] = 8;
         meta[8] = 104;
@@ -1545,7 +1548,8 @@ fn two_image_wim(files: usize) -> Vec<u8> {
                 row[102 + 2 * j] = c;
             }
         }
-        meta[184..204].copy_from_slice(&Sha1::digest(payload));
+        let index = if count == 1 { files - 1 } else { 0 };
+        meta[184 + 120 * index..204 + 120 * index].copy_from_slice(&Sha1::digest(payload));
         table.extend((meta.len() as u64 | 2 << 56).to_le_bytes());
         table.extend((image.len() as u64).to_le_bytes());
         table.extend((meta.len() as u64).to_le_bytes());
@@ -1562,10 +1566,10 @@ fn two_image_wim(files: usize) -> Vec<u8> {
         image.extend(bytes);
     }
     let at = image.len() as u64;
-    image[48] = 200;
+    image[48] = table.len() as u8;
     image[55] = 2;
     image[56..64].copy_from_slice(&at.to_le_bytes());
-    image[64] = 200;
+    image[64] = table.len() as u8;
     image.extend(table);
     image
 }
@@ -1609,6 +1613,39 @@ fn wim_interactive_session_expands_only_requested_images() {
         focus_entry: 0,
         remember: vec![],
     };
+    // The first level includes the directory but not its nested payload.
+    let nested = fixture.0.join("nested.wim");
+    let mut bytes = image_set(2, 1);
+    let table = u64::from_le_bytes(bytes[56..64].try_into().unwrap()) as usize;
+    let meta = &mut bytes[208..table - 6];
+    meta[128] = 16;
+    meta[136..144].copy_from_slice(&248u64.to_le_bytes());
+    meta[184..204].fill(0);
+    meta.copy_within(240..360, 248);
+    meta[240..248].fill(0);
+    // Move the lookup table and payload after the extra terminator.
+    bytes.splice(table - 6..table - 6, [0; 8]);
+    let table = table + 8;
+    bytes[56..64].copy_from_slice(&(table as u64).to_le_bytes());
+    bytes[table..table + 8].copy_from_slice(&(376u64 | 2 << 56).to_le_bytes());
+    bytes[table + 16..table + 24].copy_from_slice(&376u64.to_le_bytes());
+    for i in 0..2 {
+        let pos = table + 58 + 50 * i;
+        bytes[pos..pos + 8].copy_from_slice(&((table - 6 + 3 * i) as u64).to_le_bytes());
+    }
+    use sha1::{Digest, Sha1};
+    let hash = Sha1::digest(&bytes[208..table - 6]);
+    bytes[table + 30..table + 50].copy_from_slice(&hash);
+    std::fs::write(&nested, bytes).unwrap();
+    let mut tree = open(&nested);
+    assert_eq!(tree.len(), 1);
+    assert!(tree.prepare_wim(&browse("d1"), &control).unwrap());
+    assert_eq!(tree.len(), 2);
+    let prefix = tree.rows.clone();
+    assert!(tree.prepare_wim(&browse("d2"), &control).unwrap());
+    assert!(tree.rows.starts_with(&prefix));
+    assert_eq!(tree.len(), 3);
+    assert_eq!(tree.rows[2].display_name, "1/A000000/A000001");
     assert!(archive.prepare_wim(&browse("d2"), &control).unwrap());
     assert_eq!(archive.len(), 4);
     assert!(!archive.prepare_wim(&browse("2"), &control).unwrap());
@@ -1618,6 +1655,12 @@ fn wim_interactive_session_expands_only_requested_images() {
     let before = archive.rows.clone();
     assert!(
         archive
+            .prepare_wim_selection(&["d1".into()], &control)
+            .unwrap()
+    );
+    assert_eq!(archive.len(), 6);
+    assert!(
+        !archive
             .prepare_wim(&Command::Check { session: 1 }, &control)
             .unwrap()
     );
@@ -1655,8 +1698,7 @@ fn wim_interactive_session_expands_only_requested_images() {
 #[ignore = "requires isolated worker, exercises two 125000-file WIM trees via desktop service"]
 fn wim_interactive_large_images_have_independent_budgets() {
     use crate::service::{self, Command, Payload};
-    // Each tree fits separately but together with their roots they
-    // exceed the catalog limit. No host files are created for the rows.
+    // Each tree crosses the worker page size, and together they exceed the legacy catalog limit.
     let image = two_image_wim(125000);
     let root = Fixture::new();
     let path = root.0.join("large.wim");
@@ -1707,4 +1749,30 @@ fn wim_interactive_large_images_have_independent_budgets() {
     let (restored, _, _, name) = page(browse(first, "2"));
     assert_eq!(restored, first);
     assert!(name.starts_with("2/B"));
+    let mut search = browse(first, "");
+    if let Command::Browse { text, .. } = &mut search {
+        *text = "124999".into();
+    }
+    let (_, all, n, _) = page(search);
+    assert_eq!((all, n), (250002, 2));
+    drop(client);
+    drop(receiver);
+    let single = root.0.join("single.wim");
+    std::fs::write(&single, image_set(250001, 1)).unwrap();
+    let ctrl = Cancellation::default();
+    let archive = Archive::open(&single, &ctrl).unwrap();
+    assert!(archive.disk.is_some());
+    assert_eq!(archive.len(), 250002);
+    let target = root.0.join("selected");
+    std::fs::create_dir(&target).unwrap();
+    let mut options = readonly_options(&archive, &target);
+    options.selected = vec!["250002".into()];
+    let job = archive.extraction_job(options, &ctrl).unwrap();
+    task(false, |control, publish| {
+        extraction::run(job, 2, control, publish)
+    });
+    assert_eq!(std::fs::read(target.join("1/A250000")).unwrap(), b"one");
+    let verified = check(&archive, false);
+    assert_eq!(verified.verified_files, 250001);
+    assert_eq!(verified.verified_bytes, 3);
 }

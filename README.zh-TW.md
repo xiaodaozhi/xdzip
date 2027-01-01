@@ -90,8 +90,8 @@ Microsoft Store 負責該渠道的更新，與 GitHub 獨立釋出。GitHub 版�
 | AES Crypt（`.aes`） | 0–3 版，開啟密碼、完整密文 HMAC 和逐版本長度規則 | 不支援 | 不支援 |
 | UU/UUE、XXE | 傳統計數行與已准入 begin-base64 封裝，包括多成員 | 不支援 | 不支援 |
 | RAR | 支援舊版、RAR5 和 RAR 7 格式擴充套件，包括密碼、固實及分卷 | 不支援 | 不支援 |
-| [WIM](docs/zh-TW/engineering/wim-msi-installer-format-sources.md) | 支援 WIM、SWM 的無壓縮、32 KiB 分塊 XPRESS 和 LZX，以及 LZMS 和單一 LZMS 固實資源的 ESD。目錄可顯示映像名稱、架構和版本。桌面版先列出映像，選取映像後再載入目錄。根目錄搜尋及整包操作需要完整索引。 | 不支援 | 不支援 |
-| VHD, VHDX, GHO | 支援固定、動態和差異 VHD/VHDX 中的 FAT、exFAT、NTFS（含 LZNT1）及使用區段對應且正常卸載的 ext4。實驗性支援 GHO/GHS 磁區串流。也可讀取單一 GHO 中未壓縮的單分割區 FAT 檔案記錄。 | 不支援 | 不支援 |
+| [WIM](docs/zh-TW/engineering/wim-msi-installer-format-sources.md) | 支援 WIM、SWM 的無壓縮、32 KiB 分塊 XPRESS 和 LZX，以及 LZMS 和單一 LZMS 固實資源的 ESD。目錄可顯示映像名稱、架構和版本。桌面版先列出映像，選取映像後再載入目錄。根目錄搜尋和整包測試使用分頁索引，最多 100 萬筆。大型索引需要私人暫存空間。 | 不支援 | 不支援 |
+| VHD, VHDX, GHO | 支援固定、動態和差異 VHD/VHDX 中的 FAT、exFAT、NTFS（含 LZNT1）及使用區段對應且正常卸載的 ext4。實驗性支援 GHO/GHS 磁區串流。支援 Ghost 11.5.1 單一分割區的 FAT 與 NTFS 檔案記錄，包括無壓縮、快速壓縮、高壓縮及 GHS 分卷。 | 不支援 | 不支援 |
 | CAB | 支援 Store、MSZip、Quantum、LZX 和同目錄分卷 | 不支援 | 不支援 |
 | ISO | 支援 ISO9660、Joliet 和 Rock Ridge | ISO9660 + Joliet 資料映像 | [XDZip ISO9660/Joliet](docs/zh-TW/engineering/iso-creation.md) |
 | UDF | 支援 UDF | UDF 1.02 | 不支援 |

@@ -19,6 +19,106 @@ pub(super) fn root_count(rows: &[Entry]) -> usize {
         .count()
 }
 
+pub(super) fn scan(
+    source: &mut crate::source::Source,
+    control: &Cancellation,
+    requested: Option<Vec<u32>>,
+    depth: Option<u32>,
+) -> Result<crate::ScannedIndex, ScanError> {
+    use xdzip_codec_api::{Format, MAX_ENTRIES, MAX_INDEX_ENTRIES, WimPage};
+    source.wim_pages.clear();
+    source.wim_images = Some(vec![]);
+    let mut format = Format::Wim;
+    let roots = formats::scan(&mut format, source, control, None)?;
+    if roots.is_empty() || root_count(&roots) != roots.len() {
+        return Err(ScanError::Invalid);
+    }
+    let interactive = requested.is_some();
+    let order = if interactive {
+        requested.clone().unwrap_or_default()
+    } else {
+        (1..=roots.len() as u32).collect()
+    };
+    let mut rows = if interactive {
+        roots.clone()
+    } else {
+        Vec::new()
+    };
+    let mut start = rows.len();
+    if interactive {
+        source.wim_pages.push(WimPage {
+            start: 0,
+            count: start,
+            request: None,
+        });
+    }
+    let mut disk = None;
+    let mut retained = rows
+        .iter()
+        .map(|e| std::mem::size_of::<Entry>() + e.metadata_capacity())
+        .sum::<usize>();
+    for id in order {
+        let mut skip = 0;
+        loop {
+            control.check()?;
+            let mode = if interactive {
+                depth.map_or(0, |n| n + 1)
+            } else {
+                1
+            };
+            let key = [0, id, skip, mode];
+            source.wim_images = Some(key.to_vec());
+            let page = formats::scan(&mut format, source, control, None)?;
+            let count = page.len();
+            if count == 0 {
+                break;
+            }
+            if start + count > MAX_INDEX_ENTRIES {
+                return Err(ScanError::Limit);
+            }
+            source.wim_pages.push(WimPage {
+                start,
+                count,
+                request: Some(key),
+            });
+            for mut entry in page {
+                control.check()?;
+                start += 1;
+                entry.id = (start as u64).try_into().map_err(|_| ScanError::Limit)?;
+                retained += std::mem::size_of::<Entry>() + entry.metadata_capacity();
+                if disk.is_none()
+                    && (retained > crate::disk_index::HOT_BYTES || start > MAX_ENTRIES)
+                {
+                    let mut builder = crate::disk_index::Builder::new()?;
+                    for row in std::mem::take(&mut rows) {
+                        control.check()?;
+                        builder.push(&row)?;
+                    }
+                    disk = Some(builder);
+                }
+                if let Some(builder) = disk.as_mut() {
+                    builder.push(&entry)?;
+                } else {
+                    rows.push(entry);
+                }
+            }
+            if count < MAX_ENTRIES {
+                break;
+            }
+            skip += count as u32;
+        }
+    }
+    if disk.is_some() && interactive {
+        rows = roots;
+    }
+    source.wim_images = if interactive { requested } else { None };
+    Ok((
+        rows,
+        disk.map(crate::disk_index::Builder::finish).transpose()?,
+        None,
+    ))
+}
+
 impl Archive {
     // A different image can exceed the aggregate catalog limit even though
     // either image fits. Use a fresh session so stale physical selections can
@@ -46,7 +146,7 @@ impl Archive {
             return Ok(None);
         }
         let count = root_count(&self.rows);
-        let prefix = self.directory_prefix(directory)?;
+        let prefix = self.index_prefix(directory)?;
         let Some(id) = self.rows[..count]
             .iter()
             .position(|e| e.name_bytes() == prefix)
@@ -58,6 +158,7 @@ impl Archive {
         }
         let mut source = self.source.fork()?;
         source.wim_images = Some(vec![]);
+        source.wim_pages.clear();
         let rows = self.rows[..count].to_vec();
         let directories = Some(navigation::build(&rows, control)?);
         let key = Self::new_key()?;
@@ -100,14 +201,24 @@ impl Archive {
             Command::Browse {
                 query: 0,
                 directory,
+                text,
                 ..
             } if !directory.is_empty() => {
-                let prefix = self.directory_prefix(directory).map_err(scan_error)?;
-                self.rows[..count as usize]
+                let prefix = self.index_prefix(directory).map_err(scan_error)?;
+                let depth = prefix.iter().filter(|&&b| b == b'/').count() as u32;
+                let Some(image) = self.rows[..count as usize]
                     .iter()
-                    .position(|r| r.name_bytes() == prefix)
-                    .map(|i| vec![i as u32 + 1])
-                    .unwrap_or_default()
+                    .position(|r| prefix.starts_with(r.name_bytes()))
+                else {
+                    return Ok(false);
+                };
+                return self
+                    .expand_wim(
+                        &[image as u32 + 1],
+                        text.is_empty().then_some(depth.min(256)),
+                        control,
+                    )
+                    .map_err(scan_error);
             }
             Command::Extract { options, .. }
             | Command::Export { options, .. }
@@ -131,7 +242,8 @@ impl Archive {
             | Command::SelectMembers { .. } => all(),
             _ => return Ok(false),
         };
-        self.expand_wim(&requested, control).map_err(scan_error)
+        self.expand_wim(&requested, None, control)
+            .map_err(scan_error)
     }
 
     pub(super) fn prepare_wim_selection(
@@ -146,21 +258,43 @@ impl Archive {
         let ids: Vec<u32> = if selected.is_empty() {
             (1..=count).collect()
         } else {
-            self.resolve_query_selectors(selected, control)?
-                .iter()
-                .filter_map(|s| {
-                    s.strip_prefix('d')
-                        .unwrap_or(s)
-                        .parse::<u32>()
+            let mut ids = Vec::new();
+            let mut nested = false;
+            for selector in self.resolve_query_selectors(selected, control)? {
+                if let Some(id) = selector
+                    .strip_prefix('d')
+                    .unwrap_or(&selector)
+                    .parse::<u32>()
+                    .ok()
+                    .filter(|id| (1..=count).contains(id))
+                {
+                    ids.push(id);
+                } else if selector.starts_with('d')
+                    || selector
+                        .parse::<u64>()
                         .ok()
-                        .filter(|id| (1..=count).contains(id))
-                })
-                .collect()
+                        .and_then(|id| self.entry(id).ok())
+                        .is_some_and(|e| e.directory)
+                {
+                    nested = true;
+                }
+            }
+            // A physical leaf is already complete. A directory selection needs
+            // its full subtree, even when its parent was loaded lazily.
+            if ids.is_empty() && !nested {
+                return Ok(false);
+            }
+            ids
         };
-        self.expand_wim(&ids, control).map_err(scan_error)
+        self.expand_wim(&ids, None, control).map_err(scan_error)
     }
 
-    fn expand_wim(&mut self, requested: &[u32], control: &Cancellation) -> Result<bool, ScanError> {
+    fn expand_wim(
+        &mut self,
+        requested: &[u32],
+        depth: Option<u32>,
+        control: &Cancellation,
+    ) -> Result<bool, ScanError> {
         let Some(loaded) = self.source.wim_images.as_ref() else {
             return Ok(false);
         };
@@ -170,28 +304,60 @@ impl Archive {
                 order.push(id);
             }
         }
+        // Only one partially enumerated tree is active at a time. Complete
+        // it before appending another tree to preserve every published ID.
+        let depth = depth.filter(|_| order.len() == 1);
         if order.len() == loaded.len() {
-            return Ok(false);
+            let frontier = self
+                .source
+                .wim_pages
+                .iter()
+                .find_map(|p| p.request.and_then(|key| key[3].checked_sub(1)));
+            if frontier.is_none() || depth.is_some_and(|d| frontier.is_some_and(|n| n >= d)) {
+                return Ok(false);
+            }
         }
         // Construct a complete candidate with the exact order the isolated
         // payload reader will replay. Never invalidate the active page on
         // failure, or allow an earlier ID to identify a different file.
         let mut source = self.source.fork()?;
-        source.wim_images = Some(order);
-        let mut format = self.format;
-        let rows = formats::scan(&mut format, &mut source, control, self.password.as_ref())?;
-        if format != self.format || !rows.starts_with(&self.rows) {
+        let (rows, disk, _) = scan(&mut source, control, Some(order), depth)?;
+        if let Some(candidate) = &disk {
+            for at in (0..self.len()).step_by(4096) {
+                let count = (self.len() - at).min(4096);
+                let page = candidate.physical_page(at, count, control)?;
+                let old;
+                let previous = if let Some(current) = &self.disk {
+                    old = current.physical_page(at, count, control)?;
+                    &old[..]
+                } else {
+                    &self.rows[at..at + count]
+                };
+                if page != previous {
+                    return Err(ScanError::Invalid);
+                }
+            }
+        } else if self.disk.is_some() || !rows.starts_with(&self.rows) {
             return Err(ScanError::Invalid);
         }
-        let directories = match navigation::build(&rows, control) {
+        let directories = match disk.as_ref().map_or_else(
+            || navigation::build(&rows, control),
+            |d| d.directories(control),
+        ) {
             Ok(nodes) => Some(nodes),
             Err(ScanError::Limit) => None,
             Err(err) => return Err(err),
         };
-        let index = index::DirectoryIndex::build(&rows, directories.as_deref(), control)?;
+        let index = if disk.is_some() {
+            Default::default()
+        } else {
+            index::DirectoryIndex::build(&rows, directories.as_deref(), control)?
+        };
         source.validate()?;
         control.check()?;
         self.source.wim_images = source.wim_images;
+        self.source.wim_pages = source.wim_pages;
+        self.disk = disk;
         self.wim_navigation_pending = true;
         self.rows = Arc::new(rows);
         self.index = index;

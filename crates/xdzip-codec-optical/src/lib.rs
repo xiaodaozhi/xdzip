@@ -116,6 +116,20 @@ impl IndexedPayload<'_> {
     }
 }
 impl OpticalCodec {
+    /// Inspect just one layer in the worker before the host admits any companion.
+    pub fn disk_identity(
+        &self,
+        source: &mut dyn ReadSource,
+        control: &Cancellation,
+        limits: ScanLimits,
+    ) -> Result<Entry, ScanError> {
+        let mut reader = ImageReader::new(source, control, limits.read_bytes)?;
+        disk::identity(&mut reader, self.format, limits)?
+            .records
+            .pop()
+            .map(|record| record.entry)
+            .ok_or(ScanError::Invalid)
+    }
     /// Decode a single worker request against one immutable, private index.
     /// The host independently verifies the current source and row snapshot.
     pub fn indexed_payload<'a>(
@@ -212,7 +226,9 @@ impl PayloadReader for Payload<'_> {
                 }
                 Extent::Ghost(piece) => {
                     self.work = self.work.checked_sub(32768).ok_or(DecodeError::Limit)?;
-                    let data = piece.read(&mut self.reader).map_err(decode_error)?;
+                    let data = piece
+                        .read_checked(&mut self.reader, &mut crc)
+                        .map_err(decode_error)?;
                     sink.write_chunk(&data)?;
                     total += data.len() as u64;
                     continue;
@@ -250,9 +266,6 @@ impl PayloadReader for Payload<'_> {
                     }
                 }
                 self.work -= take as u64;
-                if record.ghost_crc.is_some() {
-                    crc = disk::ghost::checksum(crc, &self.buffer[..take]);
-                }
                 sink.write_chunk(&self.buffer[..take])?;
                 at += take as u64;
                 total = total.checked_add(take as u64).ok_or(DecodeError::Limit)?;

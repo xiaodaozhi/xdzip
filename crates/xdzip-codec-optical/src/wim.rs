@@ -178,8 +178,34 @@ pub(super) fn scan(reader: &mut ImageReader<'_>, limits: ScanLimits) -> Result<I
     if u16le(&first, 42)? as usize != parts.len() {
         return Err(ScanError::MissingVolume);
     }
-    let order = reader.wim_images().filter(|_| count > 1);
-    let interactive = order.is_some();
+    let method = match u32le(&first, 16)? >> 16 {
+        0 => "Store",
+        2 => "XPRESS",
+        4 => "LZX",
+        8 => "LZMS",
+        _ => "WIM",
+    };
+    let description = |i: usize| {
+        format!(
+            "{}/{} / {} / {} B",
+            i + 1,
+            count,
+            method,
+            u32::from_le_bytes(first[20..24].try_into().unwrap())
+        )
+    };
+    let mut order = reader.wim_images();
+    let page = match order {
+        Some([0, id, skip, root])
+            if *root <= 257 && *skip as usize <= xdzip_codec_api::MAX_INDEX_ENTRIES =>
+        {
+            order = Some(std::slice::from_ref(id));
+            Some((*skip as usize, *root))
+        }
+        _ => None,
+    };
+    let interactive = order.is_some() && page.is_none();
+    let mut ordinal = 0usize;
     let order: Vec<usize> = match order {
         Some(ids) => {
             let mut seen = BTreeSet::new();
@@ -326,7 +352,7 @@ pub(super) fn scan(reader: &mut ImageReader<'_>, limits: ScanLimits) -> Result<I
     // Roots must keep their IDs and metadata as images are opened. No blob
     // lookup or metadata decompression is needed for the initial page.
     if interactive {
-        for label in &labels {
+        for (i, label) in labels.iter().enumerate() {
             out.push(Node {
                 name: format!("{label}/").into_bytes(),
                 directory: true,
@@ -336,6 +362,7 @@ pub(super) fn scan(reader: &mut ImageReader<'_>, limits: ScanLimits) -> Result<I
                 modified_dos: 0,
                 extents: vec![],
             })?;
+            out.describe(description(i))?;
         }
     }
     for id in order {
@@ -356,9 +383,18 @@ pub(super) fn scan(reader: &mut ImageReader<'_>, limits: ScanLimits) -> Result<I
             _ => Invalid,
         })?;
         let root = (u32le(&data, 0)? as usize).max(8).next_multiple_of(8);
-        let mut todo = vec![(root, String::new(), 0)];
+        // Interactive pages use breadth-first order so expanding one more
+        // level only appends rows. Full non-interactive catalogs keep DFS order.
+        let breadth = page.is_some_and(|(_, mode)| mode != 1);
+        let max_depth = page
+            .and_then(|(_, mode)| mode.checked_sub(1))
+            .filter(|&v| v != 0)
+            .unwrap_or(256);
+        let mut todo = std::collections::VecDeque::from([(root, String::new(), 0u32)]);
+        let mut queued = 0usize;
         let mut seen = BTreeSet::new();
-        while let Some((mut p, parent, depth)) = todo.pop() {
+        while let Some((mut p, parent, depth)) = todo.pop_front() {
+            queued = queued.saturating_sub(parent.len() + 64);
             if depth > 256 || parent.len() > 4096 {
                 return Err(Limit);
             }
@@ -416,10 +452,33 @@ pub(super) fn scan(reader: &mut ImageReader<'_>, limits: ScanLimits) -> Result<I
                     (0, vec![])
                 };
                 if dir && !link && child != 0 {
-                    todo.push((child, path.clone(), depth + 1));
+                    if depth >= 256 {
+                        return Err(Limit);
+                    }
+                    if depth < max_depth {
+                        queued += path.len() + 64;
+                        if queued > 64 << 20 {
+                            return Err(Limit);
+                        }
+                        let next = (child, path.clone(), depth + 1);
+                        if breadth {
+                            todo.push_back(next);
+                        } else {
+                            todo.push_front(next);
+                        }
+                    }
                 }
-                if interactive && depth == 0 {
+                if depth == 0 && (interactive || page.is_some_and(|(_, mode)| mode != 1)) {
                     break;
+                }
+                if let Some((skip, _)) = page {
+                    ordinal += 1;
+                    if ordinal <= skip {
+                        if depth == 0 {
+                            break;
+                        }
+                        continue;
+                    }
                 }
                 out.push(Node {
                     name: path.into_bytes(),
@@ -430,7 +489,11 @@ pub(super) fn scan(reader: &mut ImageReader<'_>, limits: ScanLimits) -> Result<I
                     modified_dos: stamp,
                     extents,
                 })?;
+                if page.is_some_and(|(skip, _)| ordinal - skip == xdzip_codec_api::MAX_ENTRIES) {
+                    return Ok(out.finish());
+                }
                 if depth == 0 {
+                    out.describe(description(id))?;
                     break;
                 }
             }

@@ -167,6 +167,7 @@ fn rank(rows: &mut Vec<Ranked>, item: Ranked, by_ratio: bool) {
 
 #[derive(Default)]
 struct Analysis {
+    image_details: std::collections::BTreeSet<String>,
     total: Stats,
     directories: Groups,
     types: Groups,
@@ -177,6 +178,12 @@ struct Analysis {
 }
 impl Analysis {
     fn visit(&mut self, row: &Entry) -> Result<(), ScanError> {
+        if self.image_details.len() < 1024
+            && let Some(description) = &row.details.attributes
+            && description.len() <= 256
+        {
+            self.image_details.insert(description.clone());
+        }
         if row.directory || row.link {
             return Ok(());
         }
@@ -237,7 +244,7 @@ impl Analysis {
                 })
                 .collect::<Result<Vec<Value>, ScanError>>()
         };
-        let report = json!({
+        let mut report = json!({
             "schema_version":1,"metadata_only":true,"format":archive.format().label(),
             "records":archive.len(),"total":self.total.json(),"ranking_limit":LEADERS,
             "directories":self.directories.finish(archive,control)?,
@@ -245,6 +252,15 @@ impl Analysis {
             "largest":files(self.largest)?,"low_savings":files(self.low)?,
             "duplicate_groups":candidate_groups,"duplicate_candidates":duplicates,
         });
+        if matches!(
+            archive.format(),
+            xdzip_codec_api::Format::Wim
+                | xdzip_codec_api::Format::Gho
+                | xdzip_codec_api::Format::Vhd
+                | xdzip_codec_api::Format::Vhdx
+        ) {
+            report["image"] = json!({"descriptions":self.image_details,"source_bytes":archive.source.length(),"parts":archive.source.retry_versions().len()});
+        }
         let bytes = serde_json::to_vec(&report).map_err(|_| ScanError::Invalid)?;
         if bytes.len() > 8 << 20 {
             return Err(ScanError::Limit);

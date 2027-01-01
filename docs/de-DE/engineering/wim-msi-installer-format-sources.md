@@ -13,15 +13,15 @@ Diese Seite beschreibt technische Referenzen, Lizenzbeschränkungen und Vorausse
 - Referenzimplementierung: `ebiggers/wimlib`, Commit `cd5e231c348c255ae5088873b5a66ee0eb96fa07`.
 - Das Repository bietet GPLv3+ für das Projekt und eine bedingte LGPL-2.1+-Option für den Bibliotheksteil. Die LGPL-Option setzt unter anderem voraus, dass Abhängigkeiten Dritter wie `libntfs-3g` keine GPL-Bedingungen erzwingen.
 
-WIM und SWM ohne Komprimierung, mit XPRESS/LZX in 32-KiB-Blöcken oder LZMS sowie ESD mit einem soliden LZMS-Blockverbund. Name, Architektur und Version können angezeigt werden. Die Desktop-App listet zuerst die Abbilder auf und lädt Verzeichnisse nach Auswahl. Die Suche auf oberster Ebene und Aktionen für das gesamte Archiv benötigen den vollständigen Index.
+WIM und SWM ohne Komprimierung, mit XPRESS/LZX in 32-KiB-Blöcken oder LZMS sowie ESD mit einem soliden LZMS-Blockverbund. Name, Architektur und Version können angezeigt werden. Die Desktop-App listet zuerst die Abbilder auf und lädt Verzeichnisse nach Auswahl. Suche ab der Wurzel und Prüfung verwenden einen seitenweisen Index für bis zu 1 Million Einträge. Große Indizes benötigen privaten temporären Speicher.
 
 **VHD, VHDX, GHO**
 
-Feste, dynamische und differenzierende VHD/VHDX mit FAT, exFAT, NTFS (LZNT1) oder sauber ausgehängtem ext4 mit Extents. Experimentelle GHO/GHS-Sektorströme. Auch unkomprimierte Dateieinträge einer einzelnen FAT-Partition in einer einzelnen GHO-Datei werden gelesen.
+Feste, dynamische und differenzierende VHD/VHDX mit FAT, exFAT, NTFS (LZNT1) oder sauber ausgehängtem ext4 mit Extents. Experimentelle GHO/GHS-Sektorströme. Liest FAT- und NTFS-Dateieinträge einer Partition aus Ghost 11.5.1, unkomprimiert, schnell oder hoch komprimiert, einschließlich GHS-Teilen.
 
-Öffnen Sie `disk.gho` neben den fortlaufend nummerierten Teilen ab `disk001.ghs`. Andere Dateistrukturen und verschlüsselte Abbilder werden nicht unterstützt. Legen Sie die Basis von `disk.vhdx` als `disk.parent.vhdx` daneben. Für VHD gilt das gleiche Schema. Bis zu acht Ebenen werden anhand der IDs geprüft. Die Protokollwiedergabe erfolgt im Speicher ohne Dateierweiterung.
+Öffnen Sie `disk.gho` neben `disk001.ghs` oder `disk0001.ghs`. Verschlüsselung und andere Ghost-Strukturen werden nicht unterstützt. FAT-Kurznamen verwenden GBK, ersatzweise CP437. Die Attributspalte zeigt Imagedetails. Verwenden Sie `disk.parent.vhdx` oder geben Sie mit `XDZIP_VHD_PARENT` einen Dateinamen im selben Ordner an. Sonst werden bis zu 32 Dateien dort auf eine eindeutige übergeordnete ID geprüft. Auch für VHD gelten maximal acht Ebenen. Die Protokollwiedergabe im Speicher kann den Datenträger nicht erweitern.
 
-Der Index umfasst bis zu 250.000 Einträge und liest bis zu 512 MiB Metadaten. Die NTFS-Masterdateitabelle wird seitenweise bis 384 MiB gelesen. Auswahlgrenzen gelten weiterhin. WIM-Ressourcen werden mit SHA-1 geprüft. Kein Einhängen oder Zurückschreiben.
+Bei VHD, VHDX und Ghost umfasst der Index bis zu 250.000 Einträge und liest bis zu 512 MiB Metadaten. Die NTFS-Masterdateitabelle wird seitenweise bis 384 MiB gelesen. Auswahlgrenzen gelten weiterhin. WIM-Ressourcen werden mit SHA-1 geprüft. Kein Einhängen oder Zurückschreiben.
 
 <a name="xdzip-compound-file-and-msi"></a>
 

@@ -72,12 +72,17 @@ pub(super) fn filename(row: &[u8], lfn: &[[u8; 32]]) -> Result<String> {
         return component(String::from_utf16(&units).map_err(|_| Invalid)?);
     }
     let part = |b: &[u8], flag| -> Result<String> {
-        if !b.is_ascii() {
-            return Err(Unsupported);
+        // A lead byte of 05 represents E5 in a live DOS short name.
+        // Decode before treating 5C as a separator: it can be a DBCS trail.
+        let mut field = b.to_vec();
+        if flag == 8 && field[0] == 5 {
+            field[0] = 0xe5;
         }
-        let s = std::str::from_utf8(b)
-            .map_err(|_| Invalid)?
-            .trim_end_matches(' ');
+        let decode = xdzip_codec_api::names::decode_legacy;
+        let decoded = decode(&field, "GBK")
+            .or_else(|| decode(&field, "CP437"))
+            .ok_or(Unsupported)?;
+        let s = decoded.trim_end_matches(' ');
         Ok(if row[12] & flag != 0 {
             s.to_ascii_lowercase()
         } else {
@@ -213,4 +218,16 @@ pub(super) fn scan(
         }
     }
     Ok(())
+}
+
+#[test]
+fn oem_names_preserve_dbcs_and_dos_escapes() {
+    let mut row = [0u8; 32];
+    row[..11].copy_from_slice(b"        TXT");
+    row[..4].copy_from_slice(&[0xd6, 0xd0, 0xce, 0xc4]);
+    assert_eq!(filename(&row, &[]).unwrap(), "中文.TXT");
+    row[..4].copy_from_slice(&[0x82, 32, 32, 32]);
+    assert_eq!(filename(&row, &[]).unwrap(), "é.TXT");
+    row[0] = 5;
+    assert_eq!(filename(&row, &[]).unwrap(), "σ.TXT");
 }

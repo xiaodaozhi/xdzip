@@ -161,6 +161,9 @@ impl Archive {
             && formats::recognized_tar(&mut source, control)?;
         let scanned = if format == xdzip_codec_api::Format::Zip {
             Self::scan_zip(&mut source, control)
+        } else if format == xdzip_codec_api::Format::Wim {
+            let requested = source.wim_images.take();
+            wim::scan(&mut source, control, requested, None)
         } else if verification.is_none()
             && !source.is_split()
             && matches!(
@@ -226,9 +229,6 @@ impl Archive {
                     .is_some_and(|ext| ext.eq_ignore_ascii_case("zip"));
         }
         let (rows, disk, zip_comment) = scanned?;
-        if source.wim_images.is_some() && wim::root_count(&rows) <= 1 {
-            source.wim_images = None;
-        }
         if encoding.is_some()
             && !matches!(
                 format,
@@ -270,7 +270,7 @@ impl Archive {
             None
         };
         control.check()?;
-        let index = if browse {
+        let index = if browse && disk.is_none() {
             index::DirectoryIndex::build(&rows, directories.as_deref(), control)?
         } else {
             Default::default()
@@ -454,8 +454,10 @@ impl Archive {
         control: &Cancellation,
     ) -> Result<Self, &'static str> {
         let disk = self.disk.as_ref().ok_or("invalid_selection")?;
-        if self.format != xdzip_codec_api::Format::Zip
-            || (all && self.len() > xdzip_codec_api::MAX_ENTRIES)
+        if !matches!(
+            self.format,
+            xdzip_codec_api::Format::Zip | xdzip_codec_api::Format::Wim
+        ) || (all && self.len() > xdzip_codec_api::MAX_ENTRIES)
         {
             return Err("resource_limit");
         }
@@ -496,7 +498,9 @@ impl Archive {
             if all || ids.contains(&entry.id.get()) || entry.id.get() == context || descendant {
                 // Display-only properties do not participate in payload identity or task planning.
                 let mut task_entry = entry.clone();
-                task_entry.details = Default::default();
+                if self.format == xdzip_codec_api::Format::Zip {
+                    task_entry.details = Default::default();
+                }
                 bytes += std::mem::size_of::<Entry>() + task_entry.metadata_capacity();
                 if rows.len() >= xdzip_codec_api::MAX_ENTRIES || bytes > disk_index::HOT_BYTES {
                     return Err(ScanError::Limit);
@@ -531,7 +535,7 @@ impl Archive {
             rows: Arc::new(rows),
             disk: None,
             zip_comment: None,
-            payload_subset: true,
+            payload_subset: self.format == xdzip_codec_api::Format::Zip,
             key: self.key,
             directories: self.directories.clone(),
         })

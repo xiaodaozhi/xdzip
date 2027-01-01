@@ -90,8 +90,8 @@ Microsoft Store는 GitHub와 독립적으로 해당 버전을 게시하고 업�
 | AES Crypt (`.aes`) | 버전 0–3, 열기 암호, 암호문 전체의 HMAC 및 버전별 길이 규칙 | 지원하지 않음 | 지원하지 않음 |
 | UU/UUE, XXE | 기존 길이 표기 줄과 허용된 begin-base64 봉투, 여러 멤버 포함 | 지원하지 않음 | 지원하지 않음 |
 | RAR | 이전 형식, RAR5 및 RAR 7 형식 확장. 암호와 솔리드 및 분할 압축 파일 포함 | 지원하지 않음 | 지원하지 않음 |
-| [WIM](docs/ko-KR/engineering/wim-msi-installer-format-sources.md) | WIM 및 SWM의 무압축, 32 KiB 단위 XPRESS/LZX, LZMS와 하나의 LZMS 솔리드 그룹을 쓰는 ESD를 지원합니다. 이미지 이름, 아키텍처 및 버전을 표시할 수 있습니다. 데스크톱에서는 먼저 이미지 목록을 표시하고 선택한 이미지의 디렉터리를 불러옵니다. 루트 검색과 전체 작업에는 전체 색인이 필요합니다. | 지원하지 않음 | 지원하지 않음 |
-| VHD, VHDX, GHO | 고정, 동적, 차등 VHD/VHDX의 FAT, exFAT, NTFS(LZNT1 포함)와 정상적으로 마운트 해제된 익스텐트 기반 ext4를 지원합니다. GHO/GHS 섹터 스트림은 실험적입니다. 단일 GHO의 압축하지 않은 단일 FAT 파티션 파일 레코드도 읽습니다. | 지원하지 않음 | 지원하지 않음 |
+| [WIM](docs/ko-KR/engineering/wim-msi-installer-format-sources.md) | WIM 및 SWM의 무압축, 32 KiB 단위 XPRESS/LZX, LZMS와 하나의 LZMS 솔리드 그룹을 쓰는 ESD를 지원합니다. 이미지 이름, 아키텍처 및 버전을 표시할 수 있습니다. 데스크톱에서는 먼저 이미지 목록을 표시하고 선택한 이미지의 디렉터리를 불러옵니다. 루트 검색과 전체 검사는 최대 100만 항목의 페이지 색인을 사용합니다. 큰 색인에는 전용 임시 공간이 필요합니다. | 지원하지 않음 | 지원하지 않음 |
+| VHD, VHDX, GHO | 고정, 동적, 차등 VHD/VHDX의 FAT, exFAT, NTFS(LZNT1 포함)와 정상적으로 마운트 해제된 익스텐트 기반 ext4를 지원합니다. GHO/GHS 섹터 스트림은 실험적입니다. Ghost 11.5.1 단일 파티션 FAT 및 NTFS 파일 레코드의 무압축, 고속 압축, 고압축 및 GHS 분할을 지원합니다. | 지원하지 않음 | 지원하지 않음 |
 | CAB | Store, MSZip, Quantum, LZX 및 같은 폴더에 있는 볼륨 | 지원하지 않음 | 지원하지 않음 |
 | ISO | ISO9660, Joliet 및 Rock Ridge | ISO9660 + Joliet 데이터 이미지 | [XDZip ISO9660/Joliet](docs/ko-KR/engineering/iso-creation.md) |
 | UDF | UDF | UDF 1.02 | 지원하지 않음 |
