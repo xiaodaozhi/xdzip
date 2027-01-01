@@ -105,7 +105,10 @@ Item {
         return dialog;
     }
     function compareLocations(pair) { (root.ensureSessionDialog("archiveCompareWindow") as ArchiveCompareWindow).compareLocations(pair.baseline, pair); }
-    onDualChanged: if (dual && navigationBar.message === qsTrId("nav.narrow")) navigationBar.message = ""
+    onDualChanged: {
+        if (dual && navigationBar.message === qsTrId("nav.narrow")) navigationBar.message = "";
+        Qt.callLater(updateOutside);
+    }
     onDualRequestedChanged: {
         if (!dualRequested && navigationBar.message === qsTrId("nav.narrow")) navigationBar.message = "";
         if (!dualRequested && sessionManager && !sessionClosed) sessionManager.releasePanes(sessionIdentity);
@@ -558,6 +561,37 @@ Item {
             root.inspectorRequested = !root.inspectorVisible;
         }
     }
+    readonly property bool gridMode: viewMode === "grid"
+    readonly property var entryView: gridMode ? grid : table
+    readonly property int viewColumns: gridMode && grid ? Math.max(1, Math.floor(grid.width / grid.cellWidth)) : 1
+    readonly property real viewStride: Math.max(1, (gridMode ? grid?.cellHeight : table?.scaledRowHeight) || 1)
+    readonly property real viewOffset: entryView ? Math.max(0, entryView.contentY - entryView.originY) / viewStride : 0
+    readonly property int firstVisible: Math.floor(viewOffset) * viewColumns
+    readonly property int lastVisible: Math.ceil(viewOffset + (entryView?.height ?? 0) / viewStride) * viewColumns - 1
+    property int cursorRow: -1
+    property int reviewedRow: -1
+    property int outsideCount: 0
+    function updateOutside() {
+        outsideCount = reader.selectedCount && !dual && entryView
+            ? Math.max(0, reader.selectedCount - reader.selectedInView(firstVisible, lastVisible)) : 0;
+    }
+    onFirstVisibleChanged: Qt.callLater(updateOutside)
+    onLastVisibleChanged: Qt.callLater(updateOutside)
+    onEntryViewChanged: Qt.callLater(updateOutside)
+    function focusEntry(row, reveal) {
+        if (!entryView || row < 0 || row >= reader.entries.rowCount() || !visible || dual)
+            return;
+        if (reveal) {
+            if (gridMode)
+                grid.positionViewAtIndex(row, GridView.Contain);
+            else
+                table.positionViewAtRow(row, TableView.Contain);
+        }
+        entryView.forceLayout();
+        const item = gridMode ? grid.itemAtIndex(row) : table.itemAtCell(Qt.point(Math.max(0, table.leftColumn), row));
+        if (item)
+            item.forceActiveFocus(Qt.TabFocusReason);
+    }
     function selectWithModifiers(row, modifiers) {
         if (modifiers & Qt.ShiftModifier)
             reader.selectRangeTo(row);
@@ -695,7 +729,12 @@ Item {
                 (root.ensureSessionDialog("recoveryPromptWindow") as RecoveryPromptWindow).offer(path);
         }
         onRecentFolderVisited: (path, folder) => { if (!root.paneOnly) AppSettings.rememberFolder(path, folder); }
-        onPlaceRestored: (offset, text) => {
+        onNameLocated: row => root.focusEntry(row, true)
+        onCaptureRequested: {
+            reader.captureViewport(root.firstVisible, root.viewOffset - Math.floor(root.viewOffset),
+                                   root.cursorRow >= root.firstVisible && root.cursorRow <= root.lastVisible ? root.cursorRow : root.firstVisible);
+        }
+        onPlaceRestored: (offset, text, first, fraction, focus) => {
             root.toolbar?.showSearch(text);
             const token = reader.queryToken;
             Qt.callLater(function() {
@@ -703,7 +742,11 @@ Item {
                 const view = root.viewMode === "grid" ? root.grid : root.table;
                 if (!view) return;
                 view.forceLayout();
-                view.contentY = Math.max(view.originY, Math.min(view.originY + offset, view.originY + view.contentHeight - view.height));
+                const y = first < 0 ? offset : (Math.floor(first / root.viewColumns) + fraction) * root.viewStride;
+                view.contentY = view.originY + Math.max(0, Math.min(y, view.contentHeight - view.height));
+                view.forceLayout();
+                if (focus >= 0 && !(root.windowHost.activeFocusItem instanceof TextInput))
+                    root.focusEntry(focus, true);
             });
         }
         onNavigationFailed: {
@@ -1644,6 +1687,7 @@ Item {
             onTabClosed: identity => root.sessionManager.closeSession(identity)
             onOtherTabsClosed: identity => root.sessionManager.closeOtherSessions(identity)
             onRightTabsClosed: identity => root.sessionManager.closeSessionsToRight(identity)
+            onPinRequested: identity => root.sessionManager.togglePinned(identity)
             onTabMoved: (identity, index) => root.sessionManager.moveTab(identity, index)
             integratedTitlebar: root.integratedTitlebar
             windowsControls: root.windowsTitlebar
@@ -2063,6 +2107,24 @@ Item {
                             const halfPixels = Math.max(1, Math.round(Theme.treeGuideStroke * dpr)) / 2;
                             return (Math.round(pixelCenter - halfPixels) + halfPixels - pixelCenter) / dpr;
                         }
+                        function followDirectory() {
+                            if (!visible || !reader.ready) return;
+                            const node = reader.currentDirectoryIndex();
+                            if (!node.valid) {
+                                selectionModel.clear();
+                                return;
+                            }
+                            if (rowAtIndex(node) < 0)
+                                expandToIndex(node);
+                            forceLayout();
+                            const row = rowAtIndex(node);
+                            if (row >= 0) {
+                                selectionModel.setCurrentIndex(index(row, 0), ItemSelectionModel.ClearAndSelect);
+                                positionViewAtRow(row, TableView.Contain);
+                            }
+                        }
+                        onVisibleChanged: if (visible) Qt.callLater(followDirectory)
+                        Component.onCompleted: Qt.callLater(followDirectory)
                         function activateCurrentDirectory() {
                             reader.navigateDirectory(reader.directories.data(selectionModel.currentIndex, Qt.UserRole));
                         }
@@ -2112,9 +2174,7 @@ Item {
                         }
                         Connections {
                             target: reader
-                            function onChanged() {
-                                directoryTree.forceLayout();
-                            }
+                            function onPlaceChanged() { directoryTree.followDirectory(); }
                         }
                         ScrollBar.vertical: ScrollBar {}
                         ScrollBar.horizontal: ScrollBar {}
@@ -2302,8 +2362,31 @@ Item {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         Layout.minimumWidth: 0
+                        FolderAddress {
+                            id: folderField
+                            objectName: "archiveAddressEditor"
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width
+                            height: Math.min(parent.height, implicitHeight)
+                            model: reader
+                            folder: reader.location
+                            navigate: path => reader.browseFolder(path)
+                            onFinished: root.entryView?.forceActiveFocus()
+                        }
+                        Shortcut {
+                            sequence: "Ctrl+L"
+                            enabled: filePane.visible && reader.browserQueryAvailable && !discovery.visible
+                            onActivated: folderField.editPath()
+                        }
                         Breadcrumb {
+                            id: crumbs
                             anchors.fill: parent
+                            visible: !folderField.visible
+                            onEditRequested: folderField.editPath()
+                            TapHandler {
+                                acceptedButtons: Qt.RightButton
+                                onTapped: point => folderField.showChoices(crumbs, point.position.x, point.position.y)
+                            }
                             secondaryInk: root.archiveSecondaryInk
                             available: reader.browserQueryAvailable
                             entries: reader.title.length ? [
@@ -2673,8 +2756,28 @@ Item {
                             Text { anchors.centerIn: parent; text: archiveDrop.permitted || !reader.canUpdateArchive ? reader.addDropMessage : qsTrId("update.invalidDrop"); font.pixelSize: Theme.mainBodySize; color: Theme.text; wrapMode: Text.Wrap; width: parent.width - Theme.mainGridInset * 2; horizontalAlignment: Text.AlignHCenter }
                         }
                     }
+                    EntryNameInput {
+                        id: nameInput
+                        objectName: "entryTypeAhead"
+                        property string prefix: ""
+                        function resetSeek() {
+                            prefix = "";
+                            reader.stopSeeking();
+                        }
+                        onCommitted: part => {
+                            const cycle = prefix.length > 0 && part.toLowerCase() === prefix.toLowerCase();
+                            const after = cycle || prefix.length === 0;
+                            if (!cycle) prefix = (prefix + part).slice(0, 512);
+                            reader.seekName(prefix, Math.max(0, root.cursorRow + (after ? 1 : 0)));
+                            seekTimeout.restart();
+                        }
+                    }
+                    Timer { id: seekTimeout; interval: 950; onTriggered: nameInput.prefix = "" }
+                    Connections { target: reader; function onPlaceChanged() { nameInput.resetSeek(); } }
                     TableView {
                         id: table
+                        Component.onCompleted: nameInput.attach(table)
+                        onActiveFocusChanged: if (!activeFocus) nameInput.resetSeek()
                         onContentYChanged: if (visible) reader.trackScroll(contentY - originY)
                         objectName: "archiveTable"
                         visible: root.viewMode === "list"
@@ -2739,6 +2842,8 @@ Item {
                         }
                         delegate: Rectangle {
                             id: cell
+                            Component.onCompleted: nameInput.attach(cell)
+                            onActiveFocusChanged: if (activeFocus) root.cursorRow = row
                             required property string display
                             required property int row
                             required property int column
@@ -2812,6 +2917,11 @@ Item {
                                 } else if (event.key === Qt.Key_Space) {
                                     reader.selectRow(cell.row);
                                     event.accepted = true;
+                                } else if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
+                                    const next = Math.max(0, Math.min(table.rows - 1, cell.row + (event.key === Qt.Key_Up ? -1 : 1)));
+                                    root.focusEntry(next, true);
+                                    if (event.modifiers & Qt.ShiftModifier) reader.selectRangeTo(next);
+                                    event.accepted = true;
                                 }
                             }
                             Rectangle {
@@ -2823,6 +2933,7 @@ Item {
                                 opacity: root.archiveWallpaperActive ? Theme.wallpaperGlassDividerOpacity : 0.45
                             }
                             Text {
+                                id: fileNameLabel
                                 objectName: cell.field === 0 ? "entryName-" + cell.row : ""
                                 anchors.fill: parent
                                 anchors.leftMargin: table.columnLeftInset(cell.field, false)
@@ -2832,7 +2943,7 @@ Item {
                                 horizontalAlignment: cell.field === 1 || cell.field === 2 ? Text.AlignRight : Text.AlignLeft
                                 textFormat: Text.PlainText
                                 verticalAlignment: Text.AlignVCenter
-                                elide: Text.ElideRight
+                                elide: cell.field !== 0 ? Text.ElideRight : cell.isDirectory ? Text.ElideMiddle : Text.ElideLeft
                                 font.pixelSize: Theme.mainTableSize
                                 color: Theme.text
                             }
@@ -2842,6 +2953,12 @@ Item {
                                 active: cell.field === 0
                                 anchors.fill: parent
                                 sourceComponent: Item {
+                                    CommandTooltip {
+                                        parent: cell
+                                        userData: true
+                                        requested: fileNameLabel.truncated && hover.hovered
+                                        text: cell.value
+                                    }
                                     HoverHandler {
                                         id: hover
                                         parent: cell
@@ -2896,6 +3013,8 @@ Item {
                     }
                     GridView {
                         id: grid
+                        Component.onCompleted: nameInput.attach(grid)
+                        onActiveFocusChanged: if (!activeFocus) nameInput.resetSeek()
                         onContentYChanged: if (visible) reader.trackScroll(contentY - originY)
                         objectName: "archiveGrid"
                         anchors.fill: parent
@@ -2905,11 +3024,16 @@ Item {
                         visible: root.viewMode === "grid"
                         model: root.viewMode === "grid" ? reader.entries : null
                         clip: true
+                        // Keep delegates in sync with the current directory. Asynchronous buffer
+                        // requests can outlive the old row range on an immediate return.
+                        cacheBuffer: 0
                         cellWidth: Math.max(Theme.mainGridCellWidth, Theme.mainBodySize * 10 + Theme.mainUnits(16))
                         cellHeight: Math.max(Theme.mainGridCellHeight, Theme.mainBodySize * 3 + Theme.mainGridIconSize * Theme.fontScale + Theme.mainUnits(32))
                         ScrollBar.vertical: ScrollBar {}
                         delegate: Rectangle {
                             id: gridEntry
+                            Component.onCompleted: nameInput.attach(gridEntry)
+                            onActiveFocusChanged: if (activeFocus) root.cursorRow = index
                             required property int index
                             required property string display
                             required property bool isDirectory
@@ -2980,7 +3104,12 @@ Item {
                                     font.family: Theme.userDataFontFamily
                                     font.pixelSize: Theme.mainBodySize
                                     color: Theme.text
-                                    elide: Text.ElideRight
+                                    elide: gridEntry.isDirectory ? Text.ElideMiddle : Text.ElideLeft
+                                    CommandTooltip {
+                                        userData: true
+                                        requested: parent.truncated && gridHover.hovered
+                                        text: gridEntry.display
+                                    }
                                 }
                             }
                             Keys.onPressed: function (event) {
@@ -3002,6 +3131,7 @@ Item {
                                     grid.currentIndex = Math.max(0, Math.min(grid.count - 1, gridEntry.index + delta));
                                     if (grid.currentItem)
                                         grid.currentItem.forceActiveFocus(Qt.TabFocusReason);
+                                    if (event.modifiers & Qt.ShiftModifier) reader.selectRangeTo(grid.currentIndex);
                                     event.accepted = true;
                                 }
                             }
@@ -3328,10 +3458,32 @@ Item {
                     StatusText {
                         id: selectionSummary
                         objectName: "browserSelectionSummary"
+                        Accessible.role: summaryTap.enabled ? Accessible.Button : Accessible.StaticText
+                        Accessible.name: text
+                        Accessible.description: summaryTap.enabled ? qsTrId("browse.review") : ""
+                        function reviewNext() {
+                            root.reviewedRow = reader.nextSelected(root.reviewedRow);
+                            root.focusEntry(root.reviewedRow, true);
+                        }
+                        Accessible.onPressAction: if (summaryTap.enabled) reviewNext()
+                        HoverHandler { id: summaryHover; enabled: summaryTap.enabled; cursorShape: Qt.PointingHandCursor }
+                        ToolTip.visible: summaryHover.hovered
+                        ToolTip.text: text + "\n" + qsTrId("browse.review")
+                        ToolTip.delay: Theme.hoverDelayMs
+                        TapHandler {
+                            id: summaryTap
+                            enabled: reader.selectedCount > 0 && !root.dual && !root.welcomeVisible
+                            onTapped: selectionSummary.reviewNext()
+                        }
+                        Connections {
+                            target: reader
+                            function onChanged() { Qt.callLater(root.updateOutside); }
+                            function onPlaceChanged() { root.reviewedRow = -1; root.cursorRow = -1; }
+                        }
                         Layout.fillWidth: root.welcomeVisible
                         Layout.maximumWidth: root.welcomeVisible || root.dual ? Infinity : statusActions.width * 0.4
                         font.family: root.welcomeVisible ? Theme.uiFontFamily : Theme.userDataFontFamily
-                        text: root.dual ? qsTrId("panes.hint") : root.welcomeVisible ? qsTrId("ui.d43d21c6f28f") : qsTrId("ui.aeb126abb448", Number(reader.selectedCount)) + (reader.selectedCount && /^\d+$/.test(reader.selectedBytes) ? qsTrId("common.separator") + root.formatSize(reader.selectedBytes) : "")
+                        text: root.dual ? qsTrId("panes.hint") : root.welcomeVisible ? qsTrId("ui.d43d21c6f28f") : qsTrId("ui.aeb126abb448", Number(reader.selectedCount)) + (root.outsideCount ? qsTrId("common.separator") + qsTrId("browse.outside").arg(root.outsideCount) : "") + (reader.selectedCount && /^\d+$/.test(reader.selectedBytes) ? qsTrId("common.separator") + root.formatSize(reader.selectedBytes) : "")
                         font.pixelSize: root.welcomeVisible ? 11 * Theme.fontScale : Theme.mainStatusSize
                     }
                     StatusText {
@@ -3615,8 +3767,9 @@ Item {
         cancelLabel: root.archiveOperationText.cancel
         onCancelRequested: reader.cancel()
         onDismissed: Qt.callLater(function () {
-            if (!root.welcomeVisible && reader.ready && !reader.browsingBusy && root.visible)
-                (root.viewMode === "grid" ? root.grid : root.table)?.forceActiveFocus(Qt.OtherFocusReason);
+            if (!root.welcomeVisible && reader.ready && !reader.browsingBusy && root.visible &&
+                    !(root.windowHost.activeFocusItem instanceof TextInput) && !root.entryView?.activeFocus)
+                root.entryView?.forceActiveFocus(Qt.OtherFocusReason);
         })
     }
 }

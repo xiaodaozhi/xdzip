@@ -3,10 +3,59 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFileDialog>
+#include <QInputMethodEvent>
 #include <QJsonDocument>
+#include <QKeyEvent>
 #include <QSaveFile>
 #include <algorithm>
 #include <cmath>
+
+void EntryNameInput::attach(QQuickItem *item) {
+    if (!item)
+        return;
+    item->setFlag(QQuickItem::ItemAcceptsInputMethod);
+    item->installEventFilter(this);
+}
+bool EntryNameInput::eventFilter(QObject *target, QEvent *event) {
+    if (event->type() != QEvent::InputMethod && event->type() != QEvent::InputMethodQuery &&
+        event->type() != QEvent::KeyPress && event->type() != QEvent::FocusOut)
+        return false;
+    auto *item = static_cast<QQuickItem *>(target);
+    if (event->type() == QEvent::FocusOut && !m_preedit.isEmpty()) {
+        m_preedit.clear();
+        emit preeditChanged();
+    }
+    if (!item->hasActiveFocus())
+        return false;
+    if (event->type() == QEvent::InputMethodQuery) {
+        auto *query = static_cast<QInputMethodQueryEvent *>(event);
+        query->setValue(Qt::ImEnabled, true);
+        query->setValue(Qt::ImCursorRectangle, QRectF(0, 0, 1, qMin(item->height(), 32.)));
+        return true;
+    }
+    QString text;
+    if (event->type() == QEvent::InputMethod) {
+        const auto *input = static_cast<QInputMethodEvent *>(event);
+        if (m_preedit != input->preeditString()) {
+            m_preedit = input->preeditString();
+            emit preeditChanged();
+        }
+        text = input->commitString();
+    } else if (event->type() == QEvent::KeyPress) {
+        const auto *key = static_cast<QKeyEvent *>(event);
+        if (key->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier) ||
+            key->text().isEmpty() || key->text().front().isSpace() ||
+            !key->text().front().isPrint() || !m_preedit.isEmpty())
+            return false;
+        text = key->text();
+    } else {
+        return false;
+    }
+    event->accept();
+    if (!text.isEmpty())
+        emit committed(text);
+    return true;
+}
 
 LocalFiles::LocalFiles() {
     setReadOnly(true);
@@ -22,6 +71,22 @@ bool LocalFiles::browse(const QString &path) {
         return false;
     emit folderChanged();
     return true;
+}
+QString LocalFiles::completeFolder(const QString &text) const {
+    const auto input = QDir::fromNativeSeparators(text);
+    const int split = input.lastIndexOf('/') + 1;
+    const QString parent = input.left(split);
+    const auto base = index(QDir(rootPath()).absoluteFilePath(parent));
+    if (!base.isValid())
+        return text;
+    // Limit completion to the filesystem model; never enumerate a drive synchronously.
+    for (int i = 0; i < rowCount(base); ++i) {
+        const auto child = index(i, 0, base);
+        const auto name = fileName(child);
+        if (name.startsWith(input.mid(split), Qt::CaseInsensitive) && isDir(child))
+            return QDir::toNativeSeparators(parent + name + '/');
+    }
+    return text;
 }
 bool LocalFiles::up() {
     QDir dir(rootPath());
@@ -106,6 +171,64 @@ QVariantMap BrowserController::place(bool transient) const {
 void BrowserController::trackScroll(double offset) {
     if (!m_busy && m_destination.isEmpty() && std::isfinite(offset))
         m_scroll = qMax(0., offset);
+}
+static QString folderInput(QString text) {
+    text.replace('\\', '/');
+    while (text.startsWith('/'))
+        text.remove(0, 1);
+    return text;
+}
+QString BrowserController::completeFolder(const QString &text) const {
+    const auto prefix = folderInput(text);
+    QString match;
+    for (auto it = m_directoryPaths.cbegin(); it != m_directoryPaths.cend(); ++it) {
+        const auto &path = it.key();
+        if (path.size() > prefix.size() && path.startsWith(prefix, Qt::CaseInsensitive) &&
+            path.indexOf('/', prefix.size()) == path.size() - 1 &&
+            (match.isEmpty() || path < match))
+            match = path;
+    }
+    return match.isEmpty() ? text : match;
+}
+bool BrowserController::browseFolder(const QString &text) {
+    if (!browserQueryAvailable() || archiveMutationPending())
+        return false;
+    auto path = folderInput(text);
+    if (!path.isEmpty() && !path.endsWith('/'))
+        path += '/';
+    if (!path.isEmpty() && !m_directoryPaths.contains(path))
+        return false;
+    if (path.isEmpty())
+        showRoot();
+    else
+        navigateDirectory(m_directoryPaths.value(path));
+    return true;
+}
+QModelIndex BrowserController::currentDirectoryIndex() const {
+    const auto *item = m_directoryItems.value(m_committedQuery.directory);
+    return item ? item->index() : QModelIndex{};
+}
+void BrowserController::captureViewport(int first, double fraction, int focus) {
+    if (first < 0 || first >= m_model.rowCount() || !std::isfinite(fraction))
+        return;
+    m_present.insert("first", first);
+    m_present.insert("fraction", qBound(0., fraction, 1.));
+    m_present.insert("cursor", focus);
+    if (const auto *item = m_model.rowAt(first))
+        m_present.insert("firstId", item->id);
+}
+int BrowserController::selectedInView(int first, int last) const {
+    int count = 0;
+    for (int i = qMax(0, first); i <= qMin(last, m_model.rowCount() - 1); ++i)
+        count += m_model.isSelected(i);
+    return count;
+}
+int BrowserController::nextSelected(int after) const {
+    const auto pairs = m_model.ranges();
+    for (int i = 0; i < pairs.size(); i += 2)
+        if (pairs[i + 1].toInt() > after)
+            return qMax(pairs[i].toInt(), after + 1);
+    return pairs.isEmpty() ? -1 : pairs.first().toInt();
 }
 void BrowserController::travel(bool forward) {
     if (m_busy || !m_ready || !m_destination.isEmpty() || (forward ? !canForward() : !canBack()))
@@ -198,6 +321,22 @@ bool BrowserController::continueVisit() {
 void BrowserController::arrived() {
     if (!m_ready)
         return;
+    // An explicit ascent can return to a previously visited parent without
+    // consuming the Back stack. Only reuse positions in the same ordering.
+    if (m_destination.isEmpty() && m_present.value("layers").toList() == m_layers &&
+        m_present.value("folder").toString().size() > m_committedQuery.location.size() &&
+        m_present.value("folder").toString().startsWith(m_committedQuery.location)) {
+        for (auto it = m_back.crbegin(); it != m_back.crend(); ++it) {
+            if (it->value("layers").toList() == m_layers &&
+                it->value("folder").toString() == m_committedQuery.location &&
+                it->value("search").toString() == m_committedQuery.search &&
+                it->value("sort").toInt() == m_committedQuery.sort &&
+                it->value("session").toString() == m_session) {
+                m_destination = *it;
+                break;
+            }
+        }
+    }
     const bool restoring = !m_destination.isEmpty();
     if (restoring && continueVisit())
         return;
@@ -226,11 +365,29 @@ void BrowserController::arrived() {
     m_direction = 0;
     if (restoring) {
         const auto dest = std::exchange(m_destination, {});
-        if (dest.contains("selection") && dest.value("stamp") == p.value("stamp")) {
+        int first = dest.value("first", -1).toInt();
+        const bool same = dest.value("stamp") == p.value("stamp") &&
+                          (!dest.contains("revision") ||
+                           (dest.value("revision").toULongLong() == m_pageRevision &&
+                            dest.value("session").toString() == m_session &&
+                            dest.value("count").toInt() == m_model.rowCount()));
+        if (same && !m_model.paged() && dest.contains("firstId")) {
+            for (int row : m_model.cachedRows())
+                if (m_model.rowAt(row)->id == dest.value("firstId").toString()) {
+                    first = row;
+                    break;
+                }
+        }
+        if (dest.contains("selection") && same) {
             QList<int> pairs;
             for (const auto &v : dest.value("selection").toList())
                 pairs.append(v.toInt());
-            m_model.applyRanges(pairs);
+            if (m_model.applyRanges(pairs)) {
+                m_selectionAnchor = dest.value("anchor").toString();
+                m_selectionAnchorRow = dest.value("anchorRow", -1).toInt();
+                if (const int row = m_model.singleSelectedRow(); row >= 0)
+                    showRowDetail(row);
+            }
         }
         m_scroll = dest.value("scroll").toDouble();
         const auto id = dest.value("focusId").toULongLong();
@@ -245,7 +402,9 @@ void BrowserController::arrived() {
             positionSearch({m_directoryPaths.value(parent), parent, {}, m_sort}, id, false, hit);
         } else if (id)
             m_toolbarError = qtTrId("nav.missing");
-        emit placeRestored(m_scroll, m_search);
+        first = qMin(first, m_model.rowCount() - 1);
+        emit placeRestored(m_scroll, m_search, first, dest.value("fraction").toDouble(),
+                           same ? dest.value("cursor", -1).toInt() : first);
     }
     emit placeChanged();
     emit changed();

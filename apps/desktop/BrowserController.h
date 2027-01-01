@@ -6,13 +6,14 @@
 #include <QAbstractListModel>
 #include <QAbstractTableModel>
 #include <QFileSystemModel>
+#include <QFileSystemWatcher>
 #include <QMap>
 #include <QObject>
 #include <QQueue>
+#include <QQuickItem>
 #include <QSet>
 #include <QStandardItemModel>
 #include <QStringList>
-#include <QFileSystemWatcher>
 #include <QTimer>
 #include <QUrl>
 #include <QVariantMap>
@@ -23,6 +24,26 @@
 #include <limits>
 #include <map>
 #include <memory>
+
+// Only file views and their delegates opt into type-ahead. The focused item
+// remains the input method client so its candidate window tracks the cursor.
+class EntryNameInput : public QObject {
+    Q_OBJECT
+    QML_ELEMENT
+    Q_PROPERTY(QString preedit READ preedit NOTIFY preeditChanged)
+  public:
+    Q_INVOKABLE void attach(QQuickItem *item);
+    QString preedit() const {
+        return m_preedit;
+    }
+  signals:
+    void committed(const QString &text);
+    void preeditChanged();
+
+  private:
+    bool eventFilter(QObject *target, QEvent *event) override;
+    QString m_preedit;
+};
 
 // QFileSystemModel enumerates and monitors the chosen directory on its worker.
 class LocalFiles : public QFileSystemModel {
@@ -36,6 +57,7 @@ class LocalFiles : public QFileSystemModel {
         return index(rootPath());
     }
     Q_INVOKABLE bool browse(const QString &path);
+    Q_INVOKABLE QString completeFolder(const QString &text) const;
     Q_INVOKABLE bool up();
     Q_INVOKABLE QStringList range(int first, int last) const;
     Q_INVOKABLE void orderBy(int column, bool descending);
@@ -406,6 +428,16 @@ class BrowserController : public QObject {
     Q_INVOKABLE bool visit(const QVariantMap &location);
     Q_INVOKABLE void travel(bool forward);
     Q_INVOKABLE void trackScroll(double offset);
+    Q_INVOKABLE void captureViewport(int first, double fraction, int focus);
+    Q_INVOKABLE QModelIndex currentDirectoryIndex() const;
+    Q_INVOKABLE QString completeFolder(const QString &text) const;
+    Q_INVOKABLE bool browseFolder(const QString &text);
+    Q_INVOKABLE int selectedInView(int first, int last) const;
+    Q_INVOKABLE int nextSelected(int after) const;
+    Q_INVOKABLE void seekName(const QString &prefix, int start);
+    Q_INVOKABLE void stopSeeking() {
+        m_seekRemaining = 0;
+    }
     Q_INVOKABLE void extractHere(const QString &folder, bool openFolderAfter = true);
     Q_INVOKABLE bool copyTo(BrowserController *target, const QString &directory);
     Q_INVOKABLE QVariantMap differenceSource(const QString &session, const QStringList &ids) const;
@@ -685,7 +717,9 @@ class BrowserController : public QObject {
     void changed();
     void volumeReport(const QVariantMap &report);
     void placeChanged();
-    void placeRestored(double offset, const QString &search);
+    void nameLocated(int row);
+    void captureRequested();
+    void placeRestored(double offset, const QString &search, int first, double fraction, int focus);
     void navigationFailed();
     void searchPositioned(int row, const QString &text);
     void readyToClose();
@@ -858,6 +892,7 @@ class BrowserController : public QObject {
         quint64 focusEntry = 0;
         bool fromSearchResult = false;
         int focusRow = -1;
+        bool seeking = false;
         int maintenance = -1;
         QList<int> restored;
         quint64 query = 0, generation = 0, revision = 0;
@@ -905,6 +940,9 @@ class BrowserController : public QObject {
     QVariantMap m_destination, m_present;
     int m_direction = 0;
     double m_scroll = 0;
+    QString m_seekPrefix;
+    int m_seekRow = 0, m_seekRemaining = 0;
+    void advanceSeek();
     void arrived();
     void abortVisit();
     bool continueVisit();

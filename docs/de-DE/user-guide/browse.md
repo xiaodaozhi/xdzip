@@ -80,6 +80,12 @@ Wählen Sie unter **Mehr / Dateien vergleichen** ein Basisarchiv oder einen loka
 
 Öffnen Sie ein Archiv und klicken Sie neben Liste und Raster auf die Zweibereichsansicht oder drücken Sie Ctrl+Shift+D. Standard ist ein Bereich. Rechts erscheint der Ort eines anderen Tabs oder der Ordner des Archivs. Beide Adressmenüs öffnen Archive, lokale Ordner oder Tab-Positionen unabhängig, auch verschachtelte Archive und zwei Ordner desselben Archivs. Ziehen Sie den Trenner zum Anpassen. Schmale Fenster zeigen vorübergehend einen Bereich. Wähle im Stammverzeichnis des äußersten Archivs „Nach oben“, um im selben Bereich den lokalen Ordner anzuzeigen, der das Archiv enthält.
 
+Beim Zurückkehren bleiben Position und gültige Auswahl erhalten. Tippen Sie in Liste oder Raster einen Namensanfang oder wiederholen Sie einen Buchstaben, um Treffer zu wechseln. Klicken Sie auf die Anzahl, um die Auswahl zu prüfen, oder rechts auf eine freie Fläche, um sie aufzuheben. Zeigen Sie auf gekürzte Namen, um sie zu lesen.
+
+Ctrl+L bearbeitet den aktiven Pfad, Tab ergänzt ihn, Eingabe öffnet und Esc bricht ab. Pfade beginnen im Archivstamm oder sind absolute Systempfade. Rechtsklick kopiert den Pfad oder einen übergeordneten Ordner. Der aktive Bereich ist markiert. Die Ordnertaste wechselt zum Übertragungsziel.
+
+Rechtsklick heftet Tabs im Fenster an. Beim Schließen anderer oder rechts liegender Tabs bleiben sie erhalten. Ctrl+Shift+A sucht Tabs, Eingabe öffnet den ersten Treffer.
+
 Doppelklicke in einem lokalen Bereich auf einen Eintrag oder drücke die Eingabetaste. Ordner und Dateien mit erkannter Archivendung werden im aktuellen Bereich geöffnet. Andere Dateien werden in der vom System zugeordneten App geöffnet.
 
 Nutzen Sie die beschrifteten Richtungstasten, ziehen Sie die Auswahl auf die andere Seite oder drücken Sie F5. Prüfen Sie das Ziel vor der Bestätigung. Die Quelle bleibt erhalten. Bei Namenskonflikten stoppt die lokale Kopie, bereits kopierte Dateien bleiben erhalten. Direktes Kopieren im selben Archiv ist gesperrt. Der Vergleich umfasst beide aktuellen Ordner samt Unterordnern. Bei zwei lokalen Ordnern können Sie den Bericht filtern und exportieren.

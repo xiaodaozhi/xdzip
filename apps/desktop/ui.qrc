@@ -200,6 +200,7 @@
     <file>ui/ArchiveMoveTarget.qml</file>
         <file>ui/ArchiveEntryPointer.qml</file>
     <file>ui/SessionPage.qml</file>
+    <file>ui/FolderAddress.qml</file>
     <file>ui/DualWorkspace.qml</file>
     <file>ui/DiagnosticPanel.qml</file>
     <file>ui/OpenDiagnosticWindow.qml</file>

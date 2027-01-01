@@ -28,11 +28,11 @@ void readonly_run() {
         return;
     }
     if (request.format >= 9 && request.format <= 14) {
-        const auto error =
-            codec_bridge::run_optical(request.operation, request.format, request.length,
-                                      request.selected, request.entries, request.name_bytes,
-                                      rust::Slice<const std::uint64_t>(request.volumes.data(), request.volumes.size()),
-                                      rust::Slice<const std::uint32_t>(request.wim_images.data(), request.wim_images.size()));
+        const auto error = codec_bridge::run_optical(
+            request.operation, request.format, request.length, request.selected, request.entries,
+            request.name_bytes,
+            rust::Slice<const std::uint64_t>(request.volumes.data(), request.volumes.size()),
+            rust::Slice<const std::uint32_t>(request.wim_images.data(), request.wim_images.size()));
         if (error)
             throw Failure{error};
         return;

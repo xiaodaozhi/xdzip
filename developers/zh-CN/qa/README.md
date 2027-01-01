@@ -134,3 +134,7 @@ Windows 接有不同缩放的显示器时，用原生平台分别运行 `windows
 ## 截图文字完整性
 
 桌面测试先调用 `test_fonts::prepare()` 和 `test_fonts::install()`，保留平台字体与界面字体的角色。Windows 离屏环境加载系统字体，缺少字形时应修复测试环境。窗口截图使用 `test_fonts::capture` 或 `visual_audit::save`，QML 保存前必须验证 `TestFixture.screenshotReady`。缺失字形的截图不得作为验收依据，日志只记录字体和字符编码。检查原始图片中的中文说明、文件名、数字及标点，字形检查无法识别遮挡、裁切或错误文案。离屏证据不代表原生桌面验收。
+
+## 文件浏览和定位
+
+运行 `browsingReturnAndTypeAhead`、`browsingTreeAddressAndIme`、`browsingPagedPrefixAndRanges`、`pinnedTabsAndSearch`、`tabContextClosesStableWindowLocalRanges`、`treeExpansionAndColumnInteraction` 和 `workspacePanes`。核对列表和网格返回位置、焦点与选区，重复键循环、输入法提交、跨页选择和反选，目录树祖先展开，路径补全及错误恢复，固定标签的批量关闭保护与检索，双栏焦点和目标切换。用实际文件列表检查长名称和多段扩展名。通过 `XDZIP_BROWSE_AUDIT` 与 `XDZIP_DUAL_AUDIT` 指定截图目录。输入法事件模拟与系统候选窗口人工验证分别记录。

@@ -6629,7 +6629,8 @@ QtObject {
         QCOMPARE(book->records().size(), 11);
         QVERIFY(QMetaObject::invokeMethod(clear, "click"));
         if (!audit.isEmpty())
-            QVERIFY(visual_audit::save(window, audit, "clear-" + language + QString::number(factor)));
+            QVERIFY(
+                visual_audit::save(window, audit, "clear-" + language + QString::number(factor)));
         QVERIFY(QMetaObject::invokeMethod(confirm, "click"));
         QCOMPARE(book->records().size(), 10);
         QVERIFY(book->plan(latest).isEmpty());
@@ -7959,6 +7960,48 @@ QtObject {
         QVERIFY(
             preferences->saveDetails("system", 1, "zh-CN", "standard", true, false, true, "tabs"));
     }
+    void pinnedTabsAndSearch() {
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *prefs = engine.singletonInstance<UiPreferences *>("Xdzip.Settings", "AppSettings");
+        QVERIFY(prefs->saveDetails("light", 1, "zh-CN", "standard", true, false, false, "tabs"));
+        ApplicationSessions sessions(&engine, prefs);
+        sessions.adopt(window);
+        sessions.openPath(QStringLiteral(XDZIP_FIXTURES "/normal.zip"));
+        QTRY_VERIFY(
+            window->property("sessionTabs").toList().first().toMap().value("ready").toBool());
+        const auto pinned =
+            window->property("sessionTabs").toList().first().toMap().value("id").toString();
+        sessions.togglePinned(pinned);
+        sessions.openPath(QStringLiteral(XDZIP_FIXTURES "/pages.zip"));
+        const auto tabs = [&] { return window->property("sessionTabs").toList(); };
+        QTRY_VERIFY(tabs().size() == 2 && tabs().last().toMap().value("ready").toBool());
+        QVERIFY(tabs().first().toMap().value("pinned").toBool());
+        const auto second = tabs().last().toMap().value("id").toString();
+        sessions.newSession();
+        QTRY_COMPARE(tabs().size(), 3);
+        sessions.closeOtherSessions(second);
+        QTRY_COMPARE(tabs().size(), 2);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QTRY_VERIFY(window->isActive());
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier | Qt::ShiftModifier);
+        QQuickItem *search = nullptr;
+        QTRY_VERIFY((search = findVisual(window->contentItem(), "archiveTabSearch")) &&
+                    search->hasActiveFocus());
+        for (const auto c : QByteArray("nor"))
+            QTest::keyClick(window, c);
+        QCOMPARE(search->property("text").toString(), "nor");
+        if (const auto capture = qEnvironmentVariable("XDZIP_BROWSE_AUDIT"); !capture.isEmpty())
+            QVERIFY(visual_audit::save(window, capture, "pinned"));
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(tabs().first().toMap().value("selected").toBool());
+        sessions.closeSessionsToRight(pinned);
+        QTRY_COMPARE(tabs().size(), 1);
+        QCOMPARE(tabs().first().toMap().value("id").toString(), pinned);
+    }
     void tabContextClosesStableWindowLocalRanges() {
         QQmlApplicationEngine engine;
         engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
@@ -7983,6 +8026,12 @@ QtObject {
         };
         const auto original = ids(window);
         QCOMPARE(original.size(), 4);
+        sessions.togglePinned(original.last());
+        QCOMPARE(ids(window).first(), original.last());
+        sessions.moveTab(original.last(), 3);
+        QCOMPARE(ids(window).first(), original.last());
+        sessions.togglePinned(original.last());
+        QCOMPARE(ids(window), original);
         QVERIFY(preferences->saveDetails("system", 1, "zh-CN", "standard", true, false, false,
                                          "windows"));
         sessions.newSession();
@@ -16070,7 +16119,11 @@ QtObject {
         const auto restingBorder = border(leftAddress);
         QCOMPARE(restingBorder, QColor(dark ? "#485469" : "#DCE2EC"));
         QCOMPARE(border(rightAddress), restingBorder);
+        QVERIFY(find("companionActiveMark")->isVisible());
+        QVERIFY(!find("primaryActiveMark")->isVisible());
         table->forceActiveFocus();
+        QVERIFY(find("primaryActiveMark")->isVisible());
+        QVERIFY(!find("companionActiveMark")->isVisible());
         QCOMPARE(border(leftAddress), restingBorder);
         QCOMPARE(border(rightAddress), restingBorder);
         for (auto *address : {leftAddress, rightAddress}) {
@@ -16186,6 +16239,7 @@ QtObject {
             QVERIFY(!selectedMark->isVisible());
         }
         if (!captures.isEmpty()) {
+            QTest::mouseMove(window, workspace->mapToScene(QPointF(4, 4)).toPoint());
             QTest::qWait(120);
             QVERIFY(visual_audit::save(window, captures,
                                        "dual-" + QString::fromLatin1(QTest::currentDataTag())));
@@ -16337,6 +16391,13 @@ QtObject {
         pathLabel->forceActiveFocus();
         QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier);
         QTRY_COMPARE(QGuiApplication::clipboard()->text(), fullPath);
+        files->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_L, Qt::ControlModifier);
+        auto *folderField = find("companionAddressEditor");
+        QTRY_VERIFY(folderField && folderField->hasActiveFocus());
+        QCOMPARE(folderField->property("text").toString(), fullPath);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!folderField->isVisible());
         QVERIFY(QMetaObject::invokeMethod(pane, "openArchive", Q_ARG(QVariant, QVariant(pathB))));
         QTRY_VERIFY(secondary->ready() && secondary->sourcePath() == pathB && !secondary->busy());
         secondary->enterDirectory(0);
@@ -24212,6 +24273,197 @@ QtObject {
         QTRY_VERIFY(reader.requestClose());
     }
 
+    void browsingPagedPrefixAndRanges() {
+        BrowserController reader;
+        reader.openPath(QStringLiteral(XDZIP_M2_FIXTURE));
+        QTRY_VERIFY_WITH_TIMEOUT(reader.ready() && !reader.busy(), 30000);
+        QSignalSpy located(&reader, &BrowserController::nameLocated);
+        reader.seekName("ITEM-001219", 0);
+        QTRY_COMPARE_WITH_TIMEOUT(located.size(), 1, 20000);
+        QCOMPARE(reader.m_model.singleSelectedRow(), 1219);
+        QVERIFY(reader.m_model.cachedCount() <= 1024);
+        reader.selectRangeTo(0);
+        QCOMPARE(reader.selectedCount(), 1220);
+        QCOMPARE(reader.selectedInView(2, 11), 10);
+        QCOMPARE(reader.nextSelected(1219), 0);
+        reader.invertSelection();
+        QCOMPARE(reader.selectedCount(), 98780);
+        QCOMPARE(reader.nextSelected(0), 1220);
+        reader.selectAll(false);
+        QCOMPARE(reader.nextSelected(0), -1);
+        reader.seekName("item-099999", 0);
+        reader.stopSeeking();
+        QTRY_VERIFY(!reader.busy());
+        QCOMPARE(located.size(), 1);
+        QCOMPARE(reader.selectedCount(), 0);
+        reader.requestClose();
+        QTRY_VERIFY(reader.requestClose());
+    }
+
+    void browsingLongNamesAndClipboard() {
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *reader = window->findChild<BrowserController *>();
+        QVERIFY(reader);
+        reader->openPath(QStringLiteral(XDZIP_FIXTURES "/normal.zip"));
+        QTRY_VERIFY(reader->ready() && !reader->busy());
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *page = window->property("activePage").value<QQuickItem *>();
+        QVERIFY(page);
+        auto a = *reader->m_model.rowAt(1);
+        auto b = *reader->m_model.rowAt(2);
+        const auto prefix = QStringLiteral("旅行资料备份-2026-12-31-原始记录-行程与拍摄地点-");
+        a.path = a.cells[0] = prefix + "001.tar.gz";
+        b.path = b.cells[0] = prefix + "002.tar.gz";
+        a.cells[3] = b.cells[3] = "TAR.GZ";
+        reader->m_total = 2;
+        emit reader->changed();
+        reader->m_model.replace({a, b});
+        reader->selectOnlyRow(1);
+        reader->copySelection(false);
+        QCOMPARE(QGuiApplication::clipboard()->text(), b.path);
+        for (const bool grid : {false, true}) {
+            QVERIFY(page->setProperty("viewMode", grid ? "grid" : "list"));
+            QQuickItem *label = nullptr;
+            QTRY_VERIFY((label = findVisual(page, grid ? "gridEntryName-1" : "entryName-1")) &&
+                        label->isVisible() && label->property("truncated").toBool());
+            QCOMPARE(label->property("text").toString(), b.path);
+            QCOMPARE(label->property("elide").toInt(), int(Qt::ElideLeft));
+            if (const auto capture = qEnvironmentVariable("XDZIP_BROWSE_AUDIT"); !capture.isEmpty())
+                QVERIFY(visual_audit::save(window, capture, grid ? "names-grid" : "names-list"));
+        }
+        reader->requestClose();
+        QTRY_VERIFY(reader->requestClose());
+    }
+
+    void browsingReturnAndTypeAhead() {
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *reader = window->findChild<BrowserController *>();
+        QVERIFY(reader);
+        reader->openPath(QStringLiteral(XDZIP_FIXTURES "/pages.zip"));
+        QTRY_VERIFY(reader->ready() && !reader->busy());
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QTRY_VERIFY(window->isActive());
+        QCOMPARE(reader->completeFolder("/fo"), "folder/");
+        QVERIFY(!reader->browseFolder("/missing"));
+        QVERIFY(reader->browseFolder("/folder"));
+        QTRY_VERIFY(!reader->busy() && reader->total() == 270);
+        auto *page = window->property("activePage").value<QQuickItem *>();
+        QVERIFY(page);
+        auto *cell = findVisual(page, "entry-0-0");
+        QTRY_VERIFY((cell = findVisual(page, "entry-0-0")));
+        cell->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_E);
+        QTRY_COMPARE(reader->m_model.singleSelectedRow(), 1);
+        QTest::keyClick(window, Qt::Key_E);
+        QTRY_COMPARE(reader->m_model.singleSelectedRow(), 2);
+        for (const auto c : QByteArray("ntry-198"))
+            QTest::keyClick(window, c);
+        QTRY_COMPARE(reader->m_model.singleSelectedRow(), 198);
+        QTRY_VERIFY(page->property("firstVisible").toInt() > 0);
+        const int first = page->property("firstVisible").toInt();
+        reader->selectRangeTo(202);
+        QCOMPARE(reader->selectedCount(), 5);
+        reader->navigateUp();
+        QTRY_VERIFY(!reader->busy() && reader->location().isEmpty());
+        reader->travel(false);
+        QTRY_VERIFY(!reader->busy() && reader->total() == 270);
+        QTRY_COMPARE(page->property("firstVisible").toInt(), first);
+        QTRY_COMPARE(page->property("cursorRow").toInt(), 198);
+        if (const auto capture = qEnvironmentVariable("XDZIP_BROWSE_AUDIT"); !capture.isEmpty())
+            QVERIFY(visual_audit::save(window, capture, "selection"));
+        QCOMPARE(reader->selectedCount(), 5);
+        reader->selectRangeTo(203);
+        QCOMPARE(reader->selectedCount(), 6);
+        QVERIFY(page->setProperty("viewMode", "grid"));
+        QTRY_VERIFY(findVisual(page, "archiveGrid") &&
+                    findVisual(page, "archiveGrid")->isVisible());
+        auto *grid = findVisual(page, "archiveGrid");
+        grid->setProperty("contentY", grid->property("cellHeight").toDouble() * 19);
+        QTRY_VERIFY(page->property("firstVisible").toInt() > 0);
+        const int gridFirst = page->property("firstVisible").toInt();
+        QTRY_VERIFY(findVisual(grid, "gridEntryName-" + QString::number(gridFirst)));
+        reader->navigateUp();
+        QTRY_VERIFY(!reader->busy() && reader->location().isEmpty());
+        window->resize(window->width() + 220, window->height());
+        reader->travel(false);
+        QTRY_VERIFY(!reader->busy() && reader->total() == 270);
+        QCOMPARE(reader->selectedCount(), 6);
+        QTRY_VERIFY(page->property("firstVisible").toInt() <= gridFirst &&
+                    page->property("lastVisible").toInt() >= gridFirst);
+        reader->requestClose();
+        QTRY_VERIFY(reader->requestClose());
+    }
+
+    void browsingTreeAddressAndIme() {
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *reader = window->findChild<BrowserController *>();
+        QVERIFY(reader);
+        reader->openPath(QStringLiteral(XDZIP_FIXTURES "/navigation.zip"));
+        QTRY_VERIFY(reader->ready() && !reader->busy());
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QTRY_VERIFY(window->isActive());
+        QTest::keyClick(window, Qt::Key_L, Qt::ControlModifier);
+        auto *field = findVisual(window->contentItem(), "archiveAddressEditor");
+        QVERIFY(field);
+        QTRY_VERIFY(field->hasActiveFocus());
+        for (const auto c : QByteArray("missing"))
+            QTest::keyClick(window, c);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(field->property("invalid").toBool());
+        QVERIFY(field->hasActiveFocus());
+        QVERIFY(reader->location().isEmpty());
+        for (const auto c : QByteArray("ph"))
+            QTest::keyClick(window, c);
+        QCOMPARE(field->property("text").toString(), "ph");
+        QTest::keyClick(window, Qt::Key_Tab);
+        QCOMPARE(field->property("text").toString(), "/photos/");
+        if (const auto capture = qEnvironmentVariable("XDZIP_BROWSE_AUDIT"); !capture.isEmpty())
+            QVERIFY(visual_audit::save(window, capture, "address"));
+        for (const auto c : QByteArray("2026"))
+            QTest::keyClick(window, c);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(!reader->busy() && reader->location() == "photos/2026/");
+        auto *tree = findVisual(window->contentItem(), "directoryTree");
+        QVERIFY(tree);
+        QTRY_COMPARE(tree->property("currentRow").toInt(), 1);
+        reader->selectOnlyRow(1);
+        const auto id = reader->m_model.rowAt(1)->id;
+        reader->navigateUp();
+        QTRY_VERIFY(!reader->busy() && reader->location() == "photos/");
+        reader->travel(false);
+        QTRY_VERIFY(!reader->busy() && reader->location() == "photos/2026/");
+        QCOMPARE(reader->m_model.selectedIds(), QStringList{id});
+        reader->openPath(QStringLiteral(XDZIP_FIXTURES "/normal.zip"));
+        QTRY_VERIFY(!reader->busy() && reader->ready() && reader->location().isEmpty());
+        QQuickItem *cell = nullptr;
+        QTRY_VERIFY((cell = findVisual(window->contentItem(), "entry-0-0")));
+        cell->forceActiveFocus();
+        QInputMethodEvent composition(QStringLiteral("lü"), {});
+        QCoreApplication::sendEvent(window, &composition);
+        auto *input = window->findChild<EntryNameInput *>();
+        QVERIFY(input);
+        QCOMPARE(input->preedit(), QStringLiteral("lü"));
+        QCOMPARE(reader->selectedCount(), 0);
+        QInputMethodEvent commit;
+        commit.setCommitString(QStringLiteral("旅行"));
+        QCoreApplication::sendEvent(window, &commit);
+        QTRY_COMPARE(reader->selectedCount(), 1);
+        QCOMPARE(reader->m_model.singleSelectedRow(), 0);
+        reader->requestClose();
+        QTRY_VERIFY(reader->requestClose());
+    }
+
     void pagedSearchLocationAndCancellation() {
         BrowserController reader;
         reader.openPath(QStringLiteral(XDZIP_M2_FIXTURE));
@@ -26238,6 +26490,7 @@ QtObject {
         QCOMPARE(controller->directoryId(), "d2");
         QCOMPARE(controller->total(), 2);
         QCOMPARE(controller->location(), "photos/2026/");
+        QTRY_COMPARE(treeView->property("currentRow").toInt(), 1);
         // Arrow keys move the tree current item; Enter activates that item's scope.
         treeView->forceActiveFocus();
         QTest::keyClick(window, Qt::Key_Down);

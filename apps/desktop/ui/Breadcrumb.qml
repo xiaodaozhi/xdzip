@@ -10,6 +10,7 @@ RowLayout {
     property var entries: []
     property bool available: true
     signal activated(string nodeId)
+    signal editRequested()
     spacing: 8
     onEntriesChanged: hiddenMenu.close()
     function visibleEntries() {
@@ -45,9 +46,9 @@ RowLayout {
                 Layout.preferredHeight: Math.max(Theme.mainBreadcrumbHeight, Theme.mainPaneTitleSize * 1.6 + 6)
                 Layout.alignment: Qt.AlignVCenter
                 padding: 2
-                enabled: root.available && !segment.modelData.current
+                enabled: root.available
                 Accessible.name: segment.modelData.more ? qsTrId("ui.163fd73d3df9") : segment.modelData.label
-                onClicked: segment.modelData.more ? hiddenMenu.popup(button, 0, button.height + Theme.mainPopupGap) : root.activated(segment.modelData.id)
+                onClicked: segment.modelData.current ? root.editRequested() : segment.modelData.more ? hiddenMenu.popup(button, 0, button.height + Theme.mainPopupGap) : root.activated(segment.modelData.id)
                 contentItem: Text {
                     objectName: segment.modelData.current ? "filePaneTitle" : "breadcrumbSegment-" + segment.index
                     text: segment.modelData.label

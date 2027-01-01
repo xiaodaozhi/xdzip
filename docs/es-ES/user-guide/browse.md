@@ -80,6 +80,12 @@ En **Más / Comparar archivos**, elija un archivo comprimido o una carpeta de re
 
 Abra un archivo comprimido y active el panel doble junto a Lista y Cuadrícula o pulse Ctrl+Shift+D. El panel único es el predeterminado. A la derecha se abre la ubicación de otra pestaña o la carpeta del archivo. En cada barra de direcciones puede elegir otro archivo, carpeta local o ubicación de pestaña. Explore de forma independiente archivos anidados o dos carpetas del mismo archivo. Arrastre el separador para ajustar la anchura. En una ventana estrecha vuelve temporalmente el panel único. En la raíz del archivo comprimido exterior, pulsa el botón de subir para mostrar en el mismo panel la carpeta local que lo contiene.
 
+Al volver a una carpeta se restauran la posición y la selección válida. En lista o cuadrícula escriba un prefijo o repita una letra para recorrer coincidencias. Pulse el número de elementos seleccionados para revisarlos o haga clic derecho en el espacio vacío para desmarcarlos. Pase el puntero por un nombre abreviado para verlo completo.
+
+Ctrl+L edita la ruta activa, Tab la completa, Intro abre y Esc cancela. Use rutas desde la raíz del archivo o rutas absolutas del sistema. Haga clic derecho para copiar la ruta o una superior. El panel activo queda resaltado y el botón de carpeta lleva al destino de la transferencia.
+
+Fije pestañas con clic derecho en la ventana actual. Cerrar las demás o las de la derecha conserva las fijadas. Ctrl+Shift+A busca pestañas e Intro abre el primer resultado.
+
 En un panel local, haz doble clic en un elemento o pulsa Intro. Las carpetas y los archivos con extensiones de compresión reconocidas se abren en el panel actual. Los demás archivos se abren en la aplicación asociada por el sistema.
 
 Utilice los botones de dirección, arrastre la selección al otro lado o pulse F5. Verifique el destino antes de confirmar. Se conserva el origen. La copia local se detiene si hay nombres en conflicto y mantiene los archivos ya copiados. No se permite la copia directa dentro del mismo archivo comprimido. La comparación incluye las subcarpetas de ambas ubicaciones actuales. Con dos carpetas locales puede filtrar y exportar el informe.

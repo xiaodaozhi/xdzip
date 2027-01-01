@@ -694,6 +694,18 @@ void ApplicationSessions::activateId(const QString &id) {
             return;
         }
 }
+void ApplicationSessions::togglePinned(const QString &id) {
+    if (m_quitting)
+        return;
+    for (const auto &session : m_sessions) {
+        if (!session->closed && session->id == id) {
+            session->pinned = !session->pinned;
+            refresh();
+            saveWorkspace();
+            return;
+        }
+    }
+}
 void ApplicationSessions::moveTab(const QString &id, int targetIndex) {
     if (m_quitting || targetIndex < 0)
         return;
@@ -704,7 +716,8 @@ void ApplicationSessions::moveTab(const QString &id, int targetIndex) {
         return;
     auto ordered = visibleTabs((*found)->window);
     const auto from = std::find(ordered.begin(), ordered.end(), found->get()) - ordered.begin();
-    if (targetIndex >= int(ordered.size()) || targetIndex == from)
+    if (targetIndex >= int(ordered.size()) || targetIndex == from ||
+        ordered[targetIndex]->pinned != (*found)->pinned)
         return;
     if (from < targetIndex)
         std::rotate(ordered.begin() + from, ordered.begin() + from + 1,
@@ -749,7 +762,7 @@ void ApplicationSessions::closeAround(const QString &id, bool rightOnly) {
             afterAnchor = true;
             continue;
         }
-        if (!rightOnly || afterAnchor)
+        if (!candidate->pinned && (!rightOnly || afterAnchor))
             targets.push_back(candidate);
     }
     closeTabSet(anchor, targets);
@@ -769,7 +782,8 @@ void ApplicationSessions::closeTabSet(Session *anchor, const std::vector<Session
                     continue;
                 if (session->id == anchorId)
                     currentAnchor = session.get();
-                if (targetIds.contains(session->id))
+                if (targetIds.contains(session->id) &&
+                    (!session->pinned || session->id == anchorId))
                     currentTargets.push_back(session.get());
             }
             closeTabSet(currentAnchor, currentTargets);
@@ -1136,6 +1150,8 @@ ApplicationSessions::visibleTabs(QQuickWindow *window) const {
         if (session->window == window && !session->closed && session->paneOwner.isEmpty())
             result.push_back(session.get());
     std::stable_sort(result.begin(), result.end(), [](const auto *left, const auto *right) {
+        if (left->pinned != right->pinned)
+            return left->pinned;
         return left->tabOrder < right->tabOrder;
     });
     return result;
@@ -1395,6 +1411,7 @@ void ApplicationSessions::refresh() {
             tabs.append(QVariantMap{{"id", session->id},
                                     {"title", session->controller->title()},
                                     {"ready", session->controller->ready() && !session->retiring},
+                                    {"pinned", session->pinned},
                                     {"selected", session->page == page}});
         if (window->property("sessionTabs").toList() != tabs)
             window->setProperty("sessionTabs", tabs);

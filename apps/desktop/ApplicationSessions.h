@@ -61,6 +61,7 @@ class ApplicationSessions final : public QObject {
     Q_INVOKABLE QVariantMap copyTargetAt(const QString &id, const QPointF &global) const;
     Q_INVOKABLE bool dropEntries(const QString &id, const QString &token,
                                  const QVariantMap &destination);
+    Q_INVOKABLE void togglePinned(const QString &id);
     Q_INVOKABLE void moveTab(const QString &id, int targetIndex);
     Q_INVOKABLE void closeSession(const QString &id);
     Q_INVOKABLE void closeOtherSessions(const QString &id);
@@ -131,6 +132,7 @@ class ApplicationSessions final : public QObject {
     struct Session {
         QString id, path, pendingPath;
         quint64 tabOrder = 0;
+        bool pinned = false;
         QPointer<QObject> page;
         QPointer<BrowserController> controller;
         QPointer<QQuickWindow> window;

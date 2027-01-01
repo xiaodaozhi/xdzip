@@ -80,6 +80,12 @@ Em **Mais / Comparar arquivos**, escolha um arquivo compactado ou uma pasta de r
 
 Abra um arquivo compactado e escolha painel duplo ao lado de Lista e Grade ou pressione Ctrl+Shift+D. O padrão é um painel. À direita aparece o local de outra aba ou a pasta do arquivo. Em cada barra de endereço, abra um arquivo compactado, uma pasta local ou o local de uma aba. Navegue de forma independente por arquivos aninhados ou duas pastas do mesmo arquivo. Arraste o divisor para ajustar a largura. Uma janela estreita volta temporariamente a um painel. Na raiz do arquivo compactado externo, clique no botão de subir para abrir no mesmo painel a pasta local que contém o arquivo.
 
+Ao voltar à pasta, a posição e a seleção válida são restauradas. Na lista ou grade digite um prefixo ou repita uma letra para percorrer resultados. Clique na contagem para rever a seleção ou clique com o botão direito no espaço vazio para limpá-la. Passe o ponteiro sobre nomes abreviados para vê-los por inteiro.
+
+Ctrl+L edita o caminho ativo, Tab completa, Enter abre e Esc cancela. Use caminhos a partir da raiz do arquivo ou caminhos absolutos do sistema. Clique com o botão direito para copiar o caminho ou um nível acima. O painel ativo aparece destacado e o botão de pasta leva ao destino da transferência.
+
+Clique com o botão direito para fixar uma guia na janela atual. Fechar outras guias ou as da direita mantém as fixadas. Ctrl+Shift+A busca guias e Enter abre o primeiro resultado.
+
 Em um painel local, clique duas vezes em um item ou pressione Enter. Pastas e arquivos com extensões de compactação reconhecidas abrem no painel atual. Os demais arquivos abrem no aplicativo associado pelo sistema.
 
 Use os botões de direção, arraste a seleção ou pressione F5. Confira o destino antes de confirmar. Os originais são mantidos. A cópia local para em conflitos de nomes e mantém os arquivos já copiados. A cópia direta dentro do mesmo arquivo compactado é desativada. A comparação inclui as subpastas dos dois locais atuais. Com duas pastas locais você pode filtrar e exportar o relatório.

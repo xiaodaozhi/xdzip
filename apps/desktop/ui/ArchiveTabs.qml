@@ -27,6 +27,12 @@ Rectangle {
     signal tabClosed(string identity)
     signal otherTabsClosed(string identity)
     signal rightTabsClosed(string identity)
+    signal pinRequested(string identity)
+    function findTab() {
+        tabList.filter = "";
+        tabList.popup(root, Math.max(0, newTab.x - tabList.width), root.height);
+    }
+    Shortcut { sequence: "Ctrl+Shift+A"; enabled: root.visible && root.sessionControls && root.tabs.length > 1; onActivated: root.findTab() }
     signal tabMoved(string identity, int index)
     signal settingsRequested
     signal dragRequested
@@ -97,11 +103,13 @@ Rectangle {
                 tabModel.insert(index, {
                     identity: tab.id,
                     title: tab.title,
+                    pinned: !!tab.pinned,
                     selected: tab.selected
                 });
             else {
                 if (existing !== index)
                     tabModel.move(existing, index, 1);
+                tabModel.setProperty(index, "pinned", !!tab.pinned);
                 tabModel.setProperty(index, "title", tab.title);
                 tabModel.setProperty(index, "selected", tab.selected);
             }
@@ -343,6 +351,7 @@ Rectangle {
             required property string identity
             required property string title
             required property bool selected
+            required property bool pinned
             readonly property var tabRecord: ({
                     id: identity,
                     title: title,
@@ -434,10 +443,32 @@ Rectangle {
                 anchors.rightMargin: Theme.mainUnits(9)
                 spacing: Theme.mainTabTextGap
                 UiIcon {
+                    visible: !capsule.pinned
                     source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + (capsule.tabRecord.selected ? "archive.png" : "archive-grey.png")
                     Layout.preferredWidth: Theme.mainTabIconSize
                     Layout.preferredHeight: Theme.mainTabIconSize
                     fillMode: Image.PreserveAspectFit
+                }
+                Canvas {
+                    objectName: "pinnedTab-" + capsule.identity
+                    visible: capsule.pinned
+                    Layout.preferredWidth: Theme.mainTabIconSize
+                    Layout.preferredHeight: Theme.mainTabIconSize
+                    readonly property color ink: Theme.accentInk
+                    onInkChanged: requestPaint()
+                    onVisibleChanged: if (visible) requestPaint()
+                    Accessible.name: qsTrId("tabs.unpin")
+                    onPaint: {
+                        const ctx = getContext("2d");
+                        ctx.reset();
+                        ctx.scale(width / 16, height / 16);
+                        ctx.fillStyle = ink;
+                        ctx.beginPath();
+                        ctx.moveTo(4, 2); ctx.lineTo(12, 2); ctx.lineTo(11, 4);
+                        ctx.lineTo(11, 7); ctx.lineTo(13, 10); ctx.lineTo(9, 10);
+                        ctx.lineTo(8, 15); ctx.lineTo(7, 10); ctx.lineTo(3, 10);
+                        ctx.lineTo(5, 7); ctx.lineTo(5, 4); ctx.closePath(); ctx.fill();
+                    }
                 }
                 Text {
                     objectName: "archiveTabLabel-" + capsule.index
@@ -488,14 +519,28 @@ Rectangle {
         CommandMenuItem {
             objectName: "archiveTabContextCloseOthers"
             text: qsTrId("tabs.closeOthers")
-            enabled: root.contextIndex >= 0 && root.tabs.length > 1
+            enabled: root.contextIndex >= 0 && root.tabs.some(tab => !tab.pinned && tab.id !== root.contextIdentity)
             onTriggered: root.otherTabsClosed(root.contextIdentity)
         }
         CommandMenuItem {
             objectName: "archiveTabContextCloseRight"
             text: qsTrId("tabs.closeRight")
-            enabled: root.contextIndex >= 0 && root.contextIndex < root.tabs.length - 1
+            enabled: root.contextIndex >= 0 && root.tabs.slice(root.contextIndex + 1).some(tab => !tab.pinned)
             onTriggered: root.rightTabsClosed(root.contextIdentity)
+        }
+        CommandMenuSeparator {}
+        CommandMenuItem {
+            objectName: "archiveTabContextPin"
+            text: root.tabs[root.contextIndex]?.pinned ? qsTrId("tabs.unpin") : qsTrId("tabs.pin")
+            enabled: root.contextIndex >= 0
+            onTriggered: root.pinRequested(root.contextIdentity)
+        }
+        CommandMenuItem {
+            text: qsTrId("tabs.find")
+            asset: "search"
+            shortcutLabel: Qt.platform.os === "osx" ? "Shift+⌘A" : "Ctrl+Shift+A"
+            enabled: root.tabs.length > 1
+            onTriggered: Qt.callLater(root.findTab)
         }
     }
     ArchiveAction {
@@ -549,20 +594,43 @@ Rectangle {
             asset: "chevron-down"
             Accessible.name: qsTrId("tabs.list")
             explanation: Accessible.name
-            onClicked: tabList.open()
+            onClicked: root.findTab()
             CommandMenu {
                 id: tabList
                 objectName: "archiveTabListMenu"
                 x: listButton.width - width
                 y: listButton.height + Theme.mainPopupGap
                 width: Math.min(Theme.menuWidth, root.width - Theme.menuViewportInset * 2)
-                height: Math.min(contentItem.implicitHeight + padding * 2, root.Window.height - root.height - margins * 2)
+                height: Math.min(naturalContentHeight + footerHeight + padding * 2, root.Window.height - root.height - margins * 2)
+                property string filter: ""
+                readonly property var matches: root.tabs.filter(tab => root.labelFor(tab).toLowerCase().includes(filter.toLowerCase()))
+                onOpened: if (footerItem) footerItem.forceActiveFocus(Qt.PopupFocusReason)
+                footerComponent: OperationField {
+                    objectName: "archiveTabSearch"
+                    placeholderText: qsTrId("tabs.find")
+                    Accessible.name: placeholderText
+                    onTextEdited: tabList.filter = text
+                    Connections { target: tabList; function onAboutToShow() { tabList.footerItem?.clear(); } }
+                    Keys.onPressed: event => {
+                        if (event.key === Qt.Key_Home && !text.length) {
+                            tabList.focusBoundary(false);
+                            event.accepted = true;
+                        }
+                    }
+                    Keys.onDownPressed: tabList.focusBoundary(false)
+                    onAccepted: {
+                        if (!tabList.matches.length) return;
+                        const id = tabList.matches[0].id;
+                        tabList.close();
+                        root.tabSelected(id);
+                    }
+                }
                 Instantiator {
-                    model: root.tabs
+                    model: tabList.matches
                     delegate: CommandMenuItem {
                         required property var modelData
                         required property int index
-                        shortcutLabel: index < 9 && root.tabs.length > 1
+                        shortcutLabel: !tabList.filter && index < 9 && root.tabs.length > 1
                             ? (Qt.platform.os === "osx" ? "⌘" : "Ctrl+") + (index + 1) : ""
                         objectName: "archiveTabListItem-" + modelData.id
                         text: root.labelFor(modelData)

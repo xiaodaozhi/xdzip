@@ -105,9 +105,14 @@ FocusScope {
         if (file) { if (folder) browse(file); else openArchive(file); }
     }
     function browse(path) { changeFolder(path, 0); }
+    function focusDestination() {
+        files.forceActiveFocus(Qt.ShortcutFocusReason);
+    }
+    function editPath() { editor.editPath(); }
+    onActiveFocusChanged: if (activeFocus) workspace.lastRight = isRight
     function changeFolder(path, direction) {
         const old = disk.folder;
-        if (!disk.browse(path)) { failure = qsTrId("nav.missing"); return; }
+        if (!disk.browse(path)) { failure = qsTrId("nav.missing"); return false; }
         if (old && old !== disk.folder) {
             if (direction === -1) {
                 previous = previous.slice(0,-1);
@@ -121,6 +126,7 @@ FocusScope {
         local = true;
         picked = [];
         files.positionViewAtBeginning();
+        return true;
     }
     function travel(next) {
         if (!local) { if (peer) peer.travel(next); return; }
@@ -182,6 +188,17 @@ FocusScope {
                         : addressHover.hovered ? (Theme.dark ? Theme.controlHover : Theme.surface) : Theme.canvas
                     radius: Theme.operationControlRadius
                     border.color: Theme.operationFieldBorder
+                    FolderAddress {
+                        id: editor
+                        objectName: pane.prefix + "AddressEditor"
+                        anchors.fill: parent
+                        local: pane.local
+                        fullPath: address.fullPath
+                        folder: pane.local ? pane.nativePath : (pane.peer?.location ?? "")
+                        model: pane.local ? disk : pane.peer
+                        navigate: path => pane.local ? pane.changeFolder(path, 0) : pane.peer.browseFolder(path)
+                        onFinished: pane.focusDestination()
+                    }
                     HoverHandler { id: addressHover; blocking: false }
                     OperationPathText {
                         id: address
@@ -195,16 +212,19 @@ FocusScope {
                         color: Theme.text
                         text: pane.label || qsTrId("nav.source")
                         pathActions: !!pane.path
+                        visible: !editor.visible
+                        customMenu: () => editor.showChoices(address, 0, address.height)
                         fullPath: {
                             if (!pane.peer) return pane.nativePath;
                             const parents = pane.peer.parentBreadcrumbs;
                             const trail = parents.length ? parents.slice(1).map(crumb => crumb.label).concat([pane.peer.title]) : [];
                             return [pane.nativePath].concat(trail).concat([pane.peer.location]).filter(s => s).join(" / ");
                         }
-                        TapHandler { onTapped: pick.click() }
+                        TapHandler { onTapped: pane.available ? editor.editPath() : pick.click() }
                     }
                     Tool {
                         id: pick
+                        visible: !editor.visible
                         objectName: pane.prefix + "Source"
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
@@ -248,6 +268,14 @@ FocusScope {
             Layout.fillWidth: true
             implicitHeight: pane.workspace.headerHeight
             color: pane.workspace.glassTint(Theme.canvas, Theme.wallpaperArchiveTableHeaderExposure)
+            Rectangle {
+                objectName: pane.prefix + "ActiveMark"
+                visible: pane.workspace.focusedPane === pane
+                anchors.top: parent.top
+                width: parent.width
+                height: Theme.mainUnits(2)
+                color: Theme.accent
+            }
             SelectionCheck {
                 x: Theme.mainCheckboxInset
                 anchors.verticalCenter: parent.verticalCenter
@@ -510,7 +538,8 @@ FocusScope {
             textFormat: Text.PlainText
             text: row.label
             color: Theme.text
-            elide: Text.ElideMiddle
+            elide: row.folder ? Text.ElideMiddle : Text.ElideLeft
+            CommandTooltip { requested: parent.truncated && hover.hovered; userData: true; text: row.label }
         }
         Text {
             x: parent.width - pane.dateWidth - pane.sizeWidth

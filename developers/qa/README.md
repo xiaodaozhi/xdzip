@@ -133,3 +133,7 @@ Inspect an existing dialog of the same kind and its design first. Use CreateWind
 ## Screenshot text integrity
 
 Call `test_fonts::prepare()` and `test_fonts::install()` in desktop tests to preserve the platform and UI font roles. Windows offscreen tests load system fonts. Restore missing font coverage in the test environment. Use `test_fonts::capture` or `visual_audit::save` for windows and verify `TestFixture.screenshotReady` before saving QML screenshots. Reject captures with missing glyphs. Log only the font and code point. Inspect Chinese instructions, filenames, digits and punctuation in the original image. Glyph checks cannot detect clipping, occlusion or incorrect wording. Offscreen checks do not establish native desktop acceptance.
+
+## File browsing and navigation
+
+Run `browsingReturnAndTypeAhead`, `browsingTreeAddressAndIme`, `browsingPagedPrefixAndRanges`, `pinnedTabsAndSearch`, `tabContextClosesStableWindowLocalRanges`, `treeExpansionAndColumnInteraction` and `workspacePanes`. Check list and grid position, focus, selection, repeated keys, IME commits, cross-page selection and inversion, tree expansion, path completion and error recovery, pinned tabs during bulk close, tab search, active panes and transfer destinations. Check long names with multipart extensions in the file views. Set `XDZIP_BROWSE_AUDIT` and `XDZIP_DUAL_AUDIT` to the capture directory. Report simulated IME commits separately from manual system candidate window checks.

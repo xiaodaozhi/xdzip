@@ -9,6 +9,7 @@ Text {
     property bool pathMode: true
     property string fullPath: text
     property bool pathActions: pathMode
+    property var customMenu: null
     Layout.minimumWidth: 0
     textFormat: Text.PlainText
     wrapMode: pathMode ? Text.NoWrap : Text.WrapAnywhere
@@ -31,6 +32,10 @@ Text {
     }
     function showMenu() {
         if (!pathActions || !fullPath.length) return;
+        if (customMenu) {
+            customMenu();
+            return;
+        }
         const menu = pathCommands.createObject(label) as CommandMenu;
         menu.popup(label, 0, height);
     }

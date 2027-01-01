@@ -80,6 +80,12 @@ Choose **More / Compare files** and select a baseline archive or local folder. T
 
 Open an archive and select **Dual pane** beside List and Grid, or press Ctrl+Shift+D. Single pane is the default. The right pane starts at another tab’s location or the folder containing the archive. Use either address menu to open an archive, a local folder or a copy of a tab’s location. You can browse nested archives or two folders of the same archive independently. Drag the divider to resize. A narrow window temporarily shows the original view. At the root of the outermost archive, choose Up to switch that pane to the local folder containing the archive.
 
+Returning to a folder restores your position and valid selections. In a list or grid, type a name prefix to jump to an item. Repeat a letter to cycle through matches. Click the selection count to review selected items, or right-click empty space to clear the selection. Hover over shortened names to see them in full.
+
+Press Ctrl+L to edit the active path, Tab to complete a folder, Enter to open it or Esc to cancel. Use paths from the current archive root or absolute system paths. Right-click the path to copy it or a parent. In dual view a highlight marks the active pane. Use the folder button to focus the destination after a transfer.
+
+Right-click a tab to pin it in the current window. Closing other tabs or tabs to the right keeps pinned tabs. Press Ctrl+Shift+A to find a tab by name and Enter to open the first match.
+
 In a local pane, double-click an item or press Enter. Folders and files with recognized archive extensions open in the current pane. Other files open in their system-associated app.
 
 Select items and use the labelled transfer button, drag them across or press F5. Check the destination before confirming. Transfers keep the originals. Local copies stop at a name conflict and keep completed files. Direct copying between two views of the same archive is disabled. **Compare files** compares the two displayed folders recursively. With two local folders you can filter and export the report.

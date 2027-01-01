@@ -863,7 +863,7 @@ void BrowserController::checkSourceChange() {
         m_sourceWatcher.removePaths(m_sourceWatcher.files());
     // Replacing a file detaches its watch. Watch the parent only while the file is missing.
     const bool watchingFile = !stamp.isEmpty() && (m_sourceWatcher.files().contains(m_sourcePath) ||
-                                                  m_sourceWatcher.addPath(m_sourcePath));
+                                                   m_sourceWatcher.addPath(m_sourcePath));
     if (!watchingFile) {
         if (m_sourceWatcher.directories().isEmpty())
             m_sourceWatcher.addPath(QFileInfo(m_sourcePath).absolutePath());
@@ -896,8 +896,8 @@ bool BrowserController::refreshModifiedSource() {
 }
 
 bool BrowserController::undoRecentEdit(const QString &session, const QString &proof) {
-    if (session != m_session || proof.isEmpty() || proof != undoProof() ||
-        m_openStamp.isEmpty() || TaskBook::stamp(m_sourcePath) != m_openStamp)
+    if (session != m_session || proof.isEmpty() || proof != undoProof() || m_openStamp.isEmpty() ||
+        TaskBook::stamp(m_sourcePath) != m_openStamp)
         return false;
     return requestMaintenance(1, {}, proof, {});
 }
@@ -942,6 +942,7 @@ void BrowserController::selectRow(int row) {
     if (!item)
         return;
     const QString id = item->id;
+    stopSeeking();
     if (!m_model.select(row)) {
         m_message = qtTrId("browser.selectionRangeLimit")
                         .arg(ArchiveTableModel::MaxSelectionRanges)
@@ -1073,6 +1074,7 @@ void BrowserController::selectOnlyRow(int row) {
         return;
     m_selectionAnchor = m_model.rowAt(row)->id;
     m_selectionAnchorRow = row;
+    stopSeeking();
     m_model.selectOnly(row);
     showRowDetail(row);
     m_preflightReport.clear();
@@ -1091,6 +1093,7 @@ void BrowserController::selectRangeTo(int row) {
         }
     if (!foundAnchor)
         m_selectionAnchor = m_model.rowAt(row)->id;
+    stopSeeking();
     m_model.selectRange(anchor, row);
     showRowDetail(row);
     m_preflightReport.clear();
@@ -1111,6 +1114,7 @@ void BrowserController::selectForContext(int row) {
 void BrowserController::selectAll(bool selected) {
     if ((m_busy && m_result.kind != RequestKind::ViewportPage) || !m_ready)
         return;
+    stopSeeking();
     m_model.selectAll(selected);
     m_selectionAnchor.clear();
     m_selectionAnchorRow = -1;
@@ -3395,6 +3399,42 @@ void BrowserController::receiveContentPreview(const xdzip::reader::Event &event)
     }
     emit changed();
 }
+void BrowserController::seekName(const QString &prefix, int start) {
+    stopSeeking();
+    if (prefix.isEmpty() || prefix.size() > 512 || !m_ready || !m_model.rowCount() ||
+        (m_busy && m_result.kind != RequestKind::ViewportPage))
+        return;
+    m_seekPrefix = prefix;
+    m_seekRemaining = m_model.rowCount();
+    m_seekRow = qMax(start, 0) % m_seekRemaining;
+    advanceSeek();
+}
+
+void BrowserController::advanceSeek() {
+    if (m_busy || !m_ready || m_closing || m_browsingDetached || archiveMutationPending())
+        return;
+    while (m_seekRemaining > 0) {
+        const auto *item = m_model.rowAt(m_seekRow);
+        if (!item) {
+            // Probe one bounded batch per event-loop turn. Unmatched pages never
+            // displace the visible rows from the viewport cache.
+            fetchPage(m_seekRow);
+            if (m_result.kind == RequestKind::ViewportPage)
+                m_result.seeking = true;
+            else
+                stopSeeking();
+            return;
+        }
+        if (item->cells.first().startsWith(m_seekPrefix, Qt::CaseInsensitive)) {
+            stopSeeking();
+            selectOnlyRow(m_seekRow);
+            emit nameLocated(m_seekRow);
+            return;
+        }
+        --m_seekRemaining;
+        m_seekRow = (m_seekRow + 1) % m_model.rowCount();
+    }
+}
 void BrowserController::drainPage() {
     if (m_desiredPage < 0 || m_busy || !m_ready || !runtimeAvailable() || !m_model.paged())
         return;
@@ -4122,8 +4162,8 @@ void BrowserController::receiveTaskUpdate(const xdzip::reader::Event &event) {
         if (!old.value("terminal").toBool())
             emit editCorrectionAvailable();
         emit changed();
-    } else if (isArchiveEditTask(kind) && terminal && status != "succeeded" && !m_parents.isEmpty() &&
-        m_session == QString::number(t.session)) {
+    } else if (isArchiveEditTask(kind) && terminal && status != "succeeded" &&
+               !m_parents.isEmpty() && m_session == QString::number(t.session)) {
         // No outer commit took place. Keep the current selection available for export.
         m_updateActive = false;
         m_archiveOperation.clear();
@@ -4636,7 +4676,22 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
                              m_result.generation == m_pageGeneration &&
                              m_result.revision == m_pageRevision && m_ready && !m_closing &&
                              !m_browsingDetached && !archiveMutationPending();
-        if (current) {
+        const bool probe = m_result.seeking;
+        bool install = !probe;
+        if (current && probe && m_result.viewportOffset == m_seekRow) {
+            for (const auto &row : std::as_const(m_result.rows)) {
+                if (!m_seekRemaining)
+                    break;
+                if (row.cells.first().startsWith(m_seekPrefix, Qt::CaseInsensitive)) {
+                    install = true;
+                    break;
+                }
+                --m_seekRemaining;
+                m_seekRow = (m_seekRow + 1) % m_model.rowCount();
+            }
+        } else if (!current)
+            stopSeeking();
+        if (current && install) {
             m_model.installPage(m_result.viewportOffset, std::move(m_result.rows));
             m_summaryRevision = std::numeric_limits<quint64>::max();
             if (m_deferredDetailRow >= 0 && m_model.rowAt(m_deferredDetailRow))
@@ -4646,6 +4701,8 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         m_result = {};
         if (current && activation)
             activateEntry(*activation, mode);
+        if (current && m_seekRemaining)
+            QTimer::singleShot(0, this, &BrowserController::advanceSeek);
         emit changed();
         QTimer::singleShot(0, this, &BrowserController::drainPage);
         return;
@@ -4918,9 +4975,16 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
                  m_result.replaceDirectories)
             m_returnSearch.reset();
         if (!m_present.isEmpty() && !m_present.contains("selection")) {
+            emit captureRequested();
             m_present.insert("selection", m_model.ranges());
+            m_present.insert("anchor", m_selectionAnchor);
+            m_present.insert("anchorRow", m_selectionAnchorRow);
+            m_present.insert("revision", m_pageRevision);
+            m_present.insert("session", m_session);
+            m_present.insert("count", m_model.rowCount());
             m_present.insert("scroll", m_scroll);
         }
+        stopSeeking();
         m_committedQuery = m_result.criteria;
         restoreQuery();
         if (m_result.replaceDirectories)
@@ -4986,7 +5050,8 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
             emit recentFolderVisited(m_sourcePath, m_committedQuery.location);
         if (!m_busy)
             arrived();
-        const bool announce = m_ready && !m_restoreAfterUpdate && std::exchange(m_announceEdit, false);
+        const bool announce =
+            m_ready && !m_restoreAfterUpdate && std::exchange(m_announceEdit, false);
         emit changed();
         if (announce)
             emit editCommitted(m_offerUndo);

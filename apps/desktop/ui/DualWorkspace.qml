@@ -10,7 +10,15 @@ FocusScope {
     required property var primary
     required property real rowHeight
     required property real headerHeight
-    readonly property var focusedPane: rightSide.activeFocus ? rightSide : left
+    property bool lastRight: false
+    readonly property var focusedPane: lastRight ? rightSide : left
+    property var destination: null
+    property string destinationPath: ""
+    Shortcut {
+        sequence: "Ctrl+L"
+        enabled: work.visible && work.focusedPane.available
+        onActivated: work.focusedPane.editPath()
+    }
     readonly property real minimum: Math.round(Theme.mainDualPaneMinimumWidth * Math.max(1, Theme.fontScale))
     readonly property bool wallpaperGlass: page.archiveWallpaperActive
     property string failure: ""
@@ -44,7 +52,9 @@ FocusScope {
             if (to.local) confirmCopy.offer(paths, from.path, to.path);
             else to.host.addFromPeer(paths);
         } else if (to.local) from.peer.extractHere(to.path, !dropped);
-        else if (!from.peer.copyTo(to.peer, to.peer.directoryId)) failure = qsTrId("copyEntries.expired");
+        else if (!from.peer.copyTo(to.peer, to.peer.directoryId)) { failure = qsTrId("copyEntries.expired"); return; }
+        destination = to;
+        destinationPath = JSON.stringify([to.path, to.label]);
     }
     function begin(from, index, name, directory) {
         finish(false);
@@ -116,7 +126,9 @@ FocusScope {
         glyphMirrored: from.isRight
         toolbarStyle: true
         enabled: work.allowed(from, from.other)
-        explanation: !enabled && from.selected ? qsTrId("panes.unavailable") : text
+        explanation: !enabled && from.selected ? qsTrId("panes.unavailable")
+            : [text, from.label, from.other.label].join("\n")
+        Accessible.description: explanation
         onClicked: work.transfer(from)
     }
     Rectangle {
@@ -135,8 +147,8 @@ FocusScope {
             Layout.leftMargin: Theme.mainPaneInset
             Layout.rightMargin: Theme.mainPaneInset
             spacing: Theme.mainFileActionGap
-            Direction { objectName: "copyToPrimary"; from: rightSide }
-            Direction { objectName: "copyToPeer"; from: left }
+            Direction { id: sendLeft; objectName: "copyToPrimary"; from: rightSide }
+            Direction { id: sendRight; objectName: "copyToPeer"; from: left }
             Rectangle { Layout.preferredHeight: Theme.mainViewIconSize; implicitWidth: 1; color: work.page.archiveDividerColor }
             ArchiveAction {
                 objectName: "comparePanes"
@@ -145,7 +157,51 @@ FocusScope {
                 enabled: left.available && rightSide.available && !work.primary.busy
                 onClicked: work.compare()
             }
-            Item { Layout.fillWidth: true }
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                spacing: Theme.mainFileActionGap
+                visible: work.width > 2 * work.minimum && !!sourcePane.selected && sourcePane.other.available
+                readonly property var sourcePane: work.dragging || (sendLeft.hovered ? rightSide : sendRight.hovered ? left : work.focusedPane)
+                id: route
+                Text {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    horizontalAlignment: Text.AlignRight
+                    text: route.sourcePane.label
+                    textFormat: Text.PlainText
+                    elide: Text.ElideMiddle
+                    font.family: Theme.userDataFontFamily
+                    font.pixelSize: Theme.mainHeaderSize
+                    color: work.page.archiveSecondaryInk
+                }
+                UiIcon {
+                    Layout.preferredWidth: Theme.mainViewIconSize
+                    Layout.preferredHeight: Theme.mainViewIconSize
+                    source: "qrc:/xdzip/assets/" + (Theme.dark ? "dark/" : "light/") + "arrow-right.png"
+                }
+                Text {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    text: route.sourcePane.other.label
+                    textFormat: Text.PlainText
+                    elide: Text.ElideMiddle
+                    font.family: Theme.userDataFontFamily
+                    font.pixelSize: Theme.mainHeaderSize
+                    color: Theme.text
+                }
+            }
+            Item { Layout.fillWidth: !route.visible }
+            ArchiveAction {
+                objectName: "locateTransferTarget"
+                visible: work.destination !== null && work.destinationPath === JSON.stringify([work.destination.path, work.destination.label])
+                asset: "folder"
+                Accessible.name: qsTrId("panes.destination")
+                explanation: Accessible.name + "\n" + (work.destination?.label ?? "")
+                onClicked: work.destination.focusDestination()
+                Layout.preferredWidth: Theme.mainIconButtonSize
+                Layout.preferredHeight: Theme.mainIconButtonSize
+            }
             DualPaneButton {
                 objectName: "exitDual"
                 selected: true
