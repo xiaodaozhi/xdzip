@@ -30,6 +30,7 @@ pub(super) fn run(
         return Err(2);
     }
     let mut source = Source {
+        wim_images: None,
         length,
         position: 0,
         volumes: volumes.to_vec(),

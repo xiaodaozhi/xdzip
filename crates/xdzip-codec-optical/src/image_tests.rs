@@ -104,6 +104,77 @@ fn gho_stored_partition_needs_exact_end_record() {
     data.pop();
     failed(Format::Gho, &data);
 }
+#[test]
+fn ghost_file_records_require_matching_names_payload_crc_and_trailer() {
+    use crate::disk::ghost::checksum;
+    fn record(data: &mut Vec<u8>, kind: u32, bytes: &[u8]) {
+        data.extend(kind.to_le_bytes());
+        data.extend(0x012f18d8u32.to_le_bytes());
+        data.extend((bytes.len() as u16).to_le_bytes());
+        data.extend(bytes);
+    }
+    fn row(data: &mut Vec<u8>, name: &[u8; 11], dir: bool, size: u8) {
+        let mut r = [0; 56];
+        r[..11].copy_from_slice(name);
+        r[11] = if dir { 16 } else { 0 };
+        r[28] = size;
+        let crc = checksum(0, &r[..32]);
+        r[32..36].copy_from_slice(&crc.to_le_bytes());
+        record(data, 0x104, &r);
+    }
+    assert_eq!(checksum(0, &[0; 32]), 0x12eed357);
+    let mut b = vec![0; 512];
+    b[..3].copy_from_slice(&[254, 239, 1]);
+    b[8..10].fill(1);
+    b[52] = 3;
+    b[64..66].fill(1);
+    b[67] = 18;
+    let mut h = b.clone();
+    h[2] = 3;
+    b.resize(5120, 0);
+    b.extend(h);
+    let boot = &fat()[..512];
+    record(&mut b, 0x117, boot);
+    row(&mut b, b"DOCS       ", true, 0);
+    row(&mut b, b"FILE    TXT", false, 6);
+    let offset = b.len() + 10;
+    record(&mut b, 0x102, b"sample");
+    let mut sums = [0; 20];
+    for dst in sums[..8].chunks_mut(4) {
+        dst.copy_from_slice(&checksum(0, b"sample").to_le_bytes());
+    }
+    record(&mut b, 0x103, &sums);
+    for _ in 0..2 {
+        row(&mut b, &[0; 11], false, 0);
+    }
+    record(&mut b, 0x117, boot);
+    b.resize(b.len() + 4608, 0);
+    record(&mut b, 5, &[0]);
+    let mut tail = [0; 24];
+    put64(&mut tail, 8, 4619);
+    put64(&mut tail, 16, 11);
+    record(&mut b, 35, &tail);
+    assert_read(Format::Gho, &b, "DOCS/FILE.TXT");
+    b[offset] ^= 1;
+    let codec = OpticalCodec {
+        format: Format::Gho,
+    };
+    let mut source = Cursor::new(&b);
+    let ctrl = Cancellation::default();
+    let mut reader = codec
+        .indexed_payload(&mut source, &ctrl, ScanLimits::default())
+        .unwrap();
+    assert_eq!(
+        reader.decode_index(1, &mut Bytes(vec![]), &ctrl),
+        Err(DecodeError::Integrity)
+    );
+    drop(reader);
+    b[offset - 66] ^= 1;
+    failed(Format::Gho, &b);
+    b[offset - 66] ^= 1;
+    b.pop();
+    failed(Format::Gho, &b);
+}
 fn put64(b: &mut [u8], offset: usize, n: u64) {
     b[offset..offset + 8].copy_from_slice(&n.to_le_bytes());
 }

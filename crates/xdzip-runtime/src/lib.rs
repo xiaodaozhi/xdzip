@@ -57,6 +57,7 @@ pub mod updating;
 #[cfg(test)]
 mod uu_tests;
 mod volume_diagnostic;
+mod wim;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -77,6 +78,7 @@ pub struct Archive {
     edit_restriction: u8,
     index: index::DirectoryIndex,
     cached_query: Option<query::QuerySnapshot>,
+    wim_navigation_pending: bool,
     next_query: u64,
     rows: Arc<Vec<Entry>>,
     disk: Option<Arc<disk_index::DiskIndex>>,
@@ -85,6 +87,12 @@ pub struct Archive {
     key: QueryKey,
     directories: Option<Vec<navigation::Directory>>,
 }
+enum ScanMode {
+    Catalog,
+    Complete,
+    Interactive,
+}
+
 impl Archive {
     /// Open a user-selected regular file; complete the scan before publishing any rows.
     /// Length/mtime checks are best-effort mutation detection, not an atomic source snapshot.
@@ -98,13 +106,21 @@ impl Archive {
         password: Option<extraction::Password>,
     ) -> Result<Self, ScanError> {
         control.check()?;
-        Self::scan_source(path, control, password, true, None, None, None)
+        Self::scan_source(
+            path,
+            control,
+            password,
+            ScanMode::Complete,
+            None,
+            None,
+            None,
+        )
     }
     fn scan_source(
         path: &Path,
         control: &Cancellation,
         password: Option<extraction::Password>,
-        browse: bool,
+        mode: ScanMode,
         verification: Option<(u64, &str)>,
         encoding: Option<&'static str>,
         recovery_hint: Option<&mut bool>,
@@ -122,6 +138,10 @@ impl Archive {
         };
         source.set_filename_encoding(encoding);
         let mut format = formats::detect(&mut source, control)?;
+        let browse = !matches!(mode, ScanMode::Catalog);
+        if matches!(mode, ScanMode::Interactive) && format == xdzip_codec_api::Format::Wim {
+            source.wim_images = Some(vec![]);
+        }
         if format != xdzip_codec_api::Format::Pea
             && password
                 .as_ref()
@@ -206,6 +226,9 @@ impl Archive {
                     .is_some_and(|ext| ext.eq_ignore_ascii_case("zip"));
         }
         let (rows, disk, zip_comment) = scanned?;
+        if source.wim_images.is_some() && wim::root_count(&rows) <= 1 {
+            source.wim_images = None;
+        }
         if encoding.is_some()
             && !matches!(
                 format,
@@ -233,15 +256,7 @@ impl Archive {
         {
             return Err(ScanError::Unsupported);
         }
-        let next = NEXT_SESSION
-            .try_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
-            .map_err(|_| ScanError::Limit)?;
-        let key = QueryKey {
-            session: SessionId::try_from(next).map_err(|_| ScanError::Limit)?,
-            query: QueryId::try_from(next).map_err(|_| ScanError::Limit)?,
-            generation: QueryGeneration::try_from(1).map_err(|_| ScanError::Limit)?,
-            revision: SnapshotRevision::try_from(1).map_err(|_| ScanError::Limit)?,
-        };
+        let key = Self::new_key()?;
         let directories = if browse {
             match disk.as_ref().map_or_else(
                 || navigation::build(&rows, control),
@@ -327,12 +342,24 @@ impl Archive {
             format,
             index,
             cached_query: None,
+            wim_navigation_pending: false,
             next_query: 0,
             rows: Arc::new(rows),
             disk,
             zip_comment,
             payload_subset: false,
             key,
+        })
+    }
+    fn new_key() -> Result<QueryKey, ScanError> {
+        let next = NEXT_SESSION
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
+            .map_err(|_| ScanError::Limit)?;
+        Ok(QueryKey {
+            session: SessionId::try_from(next).map_err(|_| ScanError::Limit)?,
+            query: QueryId::try_from(next).map_err(|_| ScanError::Limit)?,
+            generation: QueryGeneration::try_from(1).map_err(|_| ScanError::Limit)?,
+            revision: SnapshotRevision::try_from(1).map_err(|_| ScanError::Limit)?,
         })
     }
     fn scan_tar_index(
@@ -499,6 +526,7 @@ impl Archive {
                 children: std::collections::BTreeMap::new(),
             },
             cached_query: None,
+            wim_navigation_pending: false,
             next_query: 0,
             rows: Arc::new(rows),
             disk: None,

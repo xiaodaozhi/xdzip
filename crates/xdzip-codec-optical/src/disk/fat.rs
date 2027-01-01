@@ -45,7 +45,7 @@ impl Fat {
         }
     }
 }
-fn filename(row: &[u8], lfn: &[[u8; 32]]) -> Result<String> {
+pub(super) fn filename(row: &[u8], lfn: &[[u8; 32]]) -> Result<String> {
     if !lfn.is_empty() {
         let sum = row[..11]
             .iter()

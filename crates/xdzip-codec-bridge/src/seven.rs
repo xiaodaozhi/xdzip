@@ -193,6 +193,7 @@ pub(super) fn run(
     }
     let control = Cancellation::default();
     let mut source = Source {
+        wim_images: None,
         length,
         position: 0,
         volumes: volumes.to_vec(),

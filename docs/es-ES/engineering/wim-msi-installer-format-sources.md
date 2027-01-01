@@ -13,13 +13,13 @@ Esta página describe las referencias técnicas, restricciones de licencia y req
 - Implementación de referencia: `ebiggers/wimlib`, commit `cd5e231c348c255ae5088873b5a66ee0eb96fa07`.
 - El repositorio ofrece GPLv3+ para el proyecto y una opción LGPL-2.1+ condicionada para la biblioteca. La opción LGPL depende de que las dependencias de terceros, como `libntfs-3g`, no impongan condiciones GPL.
 
-WIM y SWM sin compresión, XPRESS/LZX en bloques de 32 KiB o LZMS y ESD con un grupo sólido LZMS. Se pueden mostrar nombre, arquitectura y versión.
+WIM y SWM sin compresión, XPRESS/LZX en bloques de 32 KiB o LZMS y ESD con un grupo sólido LZMS. Se pueden mostrar nombre, arquitectura y versión. La aplicación de escritorio muestra las imágenes y carga los directorios al elegir una. Las búsquedas desde la raíz y las operaciones sobre todo el archivo requieren el índice completo.
 
 **VHD, VHDX, GHO**
 
-VHD/VHDX fijos, dinámicos y diferenciales con FAT, exFAT, NTFS (LZNT1) o ext4 con extensiones y desmontaje limpio. Flujos de sectores GHO/GHS experimentales.
+VHD/VHDX fijos, dinámicos y diferenciales con FAT, exFAT, NTFS (LZNT1) o ext4 con extensiones y desmontaje limpio. Flujos de sectores GHO/GHS experimentales. También lee registros de archivos sin comprimir de una sola partición FAT en un único GHO.
 
-Abra `disk.gho` junto a sus partes consecutivas desde `disk001.ghs`. No se admiten Ghost por archivos ni imágenes cifradas. Coloque el disco primario de `disk.vhdx` como `disk.parent.vhdx` en la misma carpeta. VHD sigue la misma regla. Se verifican los identificadores de hasta ocho niveles. El registro se reproduce en memoria sin ampliar el archivo.
+Abra `disk.gho` junto a sus partes consecutivas desde `disk001.ghs`. No se admiten otras estructuras de registros ni imágenes cifradas. Coloque el disco primario de `disk.vhdx` como `disk.parent.vhdx` en la misma carpeta. VHD sigue la misma regla. Se verifican los identificadores de hasta ocho niveles. El registro se reproduce en memoria sin ampliar el archivo.
 
 El índice admite hasta 250 000 entradas y lee hasta 512 MiB de metadatos. La tabla maestra NTFS se lee por páginas hasta 384 MiB. Se mantienen los límites de selección. Los recursos WIM se verifican con SHA-1. Sin montaje ni escritura.
 

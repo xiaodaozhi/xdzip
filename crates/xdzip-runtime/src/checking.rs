@@ -211,6 +211,9 @@ impl xdzip_codec_api::ReadSource for Counted<'_> {
     fn source_name_hint(&self) -> Option<&str> {
         xdzip_codec_api::ReadSource::source_name_hint(self.source)
     }
+    fn wim_images(&self) -> Option<&[u32]> {
+        xdzip_codec_api::ReadSource::wim_images(self.source)
+    }
     fn volume_lengths(&self) -> Option<&[u64]> {
         xdzip_codec_api::ReadSource::volume_lengths(self.source)
     }

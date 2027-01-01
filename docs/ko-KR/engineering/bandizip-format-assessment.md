@@ -50,7 +50,7 @@
 | TLZ | 별칭/프로필 | LZMA 필터 TAR 별칭. |
 | TXZ | 별칭/프로필 | XZ 필터 TAR 별칭. |
 | UDF | 허용 | [UDF 1.02](iso-creation.md) 데이터 이미지를 만들 수 있습니다. 기존 UDF 및 하이브리드 이미지는 읽기 전용입니다. |
-| WIM | 허용 | WIM 및 SWM의 무압축, 32 KiB 단위 XPRESS/LZX, LZMS와 하나의 LZMS 솔리드 그룹을 쓰는 ESD를 지원합니다. 이미지 이름, 아키텍처 및 버전을 표시할 수 있습니다. |
+| WIM | 허용 | WIM 및 SWM의 무압축, 32 KiB 단위 XPRESS/LZX, LZMS와 하나의 LZMS 솔리드 그룹을 쓰는 ESD를 지원합니다. 이미지 이름, 아키텍처 및 버전을 표시할 수 있습니다. 데스크톱에서는 먼저 이미지 목록을 표시하고 선택한 이미지의 디렉터리를 불러옵니다. 루트 검색과 전체 작업에는 전체 색인이 필요합니다. |
 | XPI | 별칭/프로필 | XPI 확장자의 ZIP 콘텐츠이며 콘텐츠 검증이 기준. |
 | XZ | 허용 | LZMA2, 선언된 검사와 허용된 필터를 사용하는 XZ와 TAR.XZ. |
 | Z | 허용 | Unix compress LZW와 TAR.Z/TAZ 별칭. |

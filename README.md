@@ -84,8 +84,8 @@ Use the table to check whether xdzip can open, create or edit an archive. “Mod
 | AES Crypt (`.aes`) | Versions 0–3, opening password, full ciphertext HMAC and version-specific length rules | Not supported | Not supported |
 | UU/UUE, XXE | Traditional counted lines and admitted begin-base64 envelopes, including multiple members | Not supported | Not supported |
 | RAR | Legacy, RAR5, and RAR 7 format extensions, including passwords, solid and split archives | Not supported | Not supported |
-| [WIM](docs/engineering/wim-msi-installer-format-sources.md) | WIM and SWM, Store, 32 KiB XPRESS/LZX, LZMS and single solid LZMS packs in ESD. Image labels can include name, architecture and version. | Not supported | Not supported |
-| VHD, VHDX, GHO | Fixed, dynamic and differencing VHD/VHDX with FAT, exFAT, NTFS (including LZNT1) or clean extent-based ext4. Experimental GHO/GHS sector streams. | Not supported | Not supported |
+| [WIM](docs/engineering/wim-msi-installer-format-sources.md) | WIM and SWM, Store, 32 KiB XPRESS/LZX, LZMS and single solid LZMS packs in ESD. Image labels can include name, architecture and version. The desktop lists images first and loads directories on selection. Root searches and whole-archive operations require the full index. | Not supported | Not supported |
+| VHD, VHDX, GHO | Fixed, dynamic and differencing VHD/VHDX with FAT, exFAT, NTFS (including LZNT1) or clean extent-based ext4. Experimental GHO/GHS sector streams. Also reads uncompressed single-partition FAT file records in standalone GHO files. | Not supported | Not supported |
 | CAB | Store, MSZip, Quantum, LZX, and volumes in the same directory | Not supported | Not supported |
 | ISO | ISO9660, Joliet and Rock Ridge | ISO9660 + Joliet data image | [XDZip ISO9660/Joliet](docs/engineering/iso-creation.md) |
 | UDF | UDF | UDF 1.02 | Not supported |

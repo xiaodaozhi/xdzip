@@ -144,6 +144,7 @@ impl NativeCodec {
                 0,
                 limits,
                 (source.volume_lengths(), source.volume_names()),
+                source.wim_images(),
             )?);
             let mut worker = Worker::start(&request, control)?;
             let mut remaining = limits.read_bytes.saturating_add(2 * 1024 * 1024);
@@ -211,6 +212,7 @@ impl NativeCodec {
             0,
             limits,
             (source.volume_lengths(), source.volume_names()),
+            source.wim_images(),
         )?);
         request.extend_from_slice(&(ids.len() as u32).to_le_bytes());
         for &id in ids {
@@ -262,6 +264,7 @@ impl NativeCodec {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn request(
         &self,
         operation: u8,
@@ -270,6 +273,7 @@ impl NativeCodec {
         selected: u64,
         limits: ScanLimits,
         volume_info: (Option<&[u64]>, Option<&[Vec<u8>]>),
+        wim_images: Option<&[u32]>,
     ) -> Result<Vec<u8>, Fault> {
         let format = self
             .format
@@ -337,6 +341,17 @@ impl NativeCodec {
                 request.extend_from_slice(name);
             }
         }
+        if self.format == Format::Wim
+            && let Some(ids) = wim_images
+        {
+            if ids.len() > 1024 {
+                return Err(Fault::Limit);
+            }
+            request.extend_from_slice(&(ids.len() as u32 + 1).to_le_bytes());
+            for id in ids {
+                request.extend_from_slice(&id.to_le_bytes());
+            }
+        }
         Ok(request)
     }
     fn scan_internal(
@@ -355,6 +370,7 @@ impl NativeCodec {
             0,
             limits,
             (source.volume_lengths(), source.volume_names()),
+            source.wim_images(),
         )?);
         let mut worker = Worker::start(&request, control)?;
         let mut remaining = limits.read_bytes;
@@ -777,6 +793,7 @@ impl PayloadReader for NativeReader<'_> {
                         index,
                         ScanLimits::for_catalog(self.codec.format),
                         (self.source.volume_lengths(), self.source.volume_names()),
+                        self.source.wim_images(),
                     )
                     .map_err(decode_error)?,
             );
@@ -912,6 +929,7 @@ impl NativeCodec {
                 0,
                 ScanLimits::default(),
                 (volumes.as_deref(), None),
+                None,
             )
             .map_err(encode_error)?,
         );

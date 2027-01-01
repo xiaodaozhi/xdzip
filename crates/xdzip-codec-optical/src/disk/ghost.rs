@@ -1,6 +1,5 @@
-//! Restricted sector streams with explicit partition and continuation records. Only the explicitly framed
-//! layout is accepted. File-aware records and opaque headers cannot be
-//! reinterpreted as a raw partition or authorize another input.
+//! Independent parsers for Ghost FAT file records and explicit sector streams.
+//! Never fall back from an unrecognized file layout to raw partition data.
 use super::*;
 use std::io::Read;
 const BLOCK: usize = 32768;
@@ -129,8 +128,7 @@ fn record(r: &mut ImageReader<'_>, pos: u64) -> Result<(u32, u64)> {
     }
     Ok((u32le(&h, 0)?, u16le(&h, 8)? as u64))
 }
-pub(super) fn open(r: &mut ImageReader<'_>) -> Result<Vec<Disk>> {
-    let h = r.read_at(0, 512)?;
+pub(super) fn open(r: &mut ImageReader<'_>, h: &[u8]) -> Result<Vec<Disk>> {
     if h[..3] != [254, 239, 1] || !matches!(h[3], 0 | 2..=9) || h[8..].iter().any(|&x| x != 0) {
         return Err(Unsupported);
     }
@@ -152,7 +150,7 @@ pub(super) fn open(r: &mut ImageReader<'_>) -> Result<Vec<Disk>> {
             return Err(Unsupported);
         }
         pos += 30;
-        header(r, pos, &h)?;
+        header(r, pos, h)?;
         pos += 512;
         let mut ghost = Vec::new();
         let mut continuation = false;
@@ -169,7 +167,7 @@ pub(super) fn open(r: &mut ImageReader<'_>) -> Result<Vec<Disk>> {
                     }
                     pos += 30;
                     if r.read_at(pos, 2)? == [254, 239] {
-                        header(r, pos, &h)?;
+                        header(r, pos, h)?;
                         pos += 512;
                     }
                     continuation = true;
@@ -216,6 +214,166 @@ fn header(r: &mut ImageReader<'_>, pos: u64, h: &[u8]) -> Result<()> {
     let part = r.read_at(pos, 512)?;
     if part[..3] != [254, 239, 2] || part[3..8] != h[3..8] || part[8..].iter().any(|&x| x != 0) {
         return Err(Unsupported);
+    }
+    Ok(())
+}
+
+// MSB-first CRC with a nonstandard table: the zero slot repeats slot one.
+// Verified against the directory and data records of an original Dell GHO.
+pub(crate) fn checksum(mut crc: u32, data: &[u8]) -> u32 {
+    const TABLE: [u32; 256] = {
+        let mut table = [0; 256];
+        let mut i = 0;
+        while i < 256 {
+            let mut c = (if i == 0 { 1 } else { i as u32 }) << 24;
+            let mut j = 0;
+            while j < 8 {
+                c = (c << 1) ^ if c >> 31 != 0 { 0x04c11db7 } else { 0 };
+                j += 1;
+            }
+            table[i] = c;
+            i += 1;
+        }
+        table
+    };
+    for &byte in data {
+        crc = (crc << 8) ^ TABLE[((crc >> 24) as u8 ^ byte) as usize];
+    }
+    crc
+}
+
+// The low byte denotes the record type. The high bytes of the first
+// records can contain writer-specific values. Data bit 8 marks the last chunk.
+fn body(r: &mut ImageReader<'_>, pos: &mut u64, kind: u8, size: usize) -> Result<Vec<u8>> {
+    let (tag, len) = record(r, *pos)?;
+    if tag as u8 != kind || len != size as u64 {
+        return Err(Invalid);
+    }
+    let bytes = r.read_at(*pos + 10, size)?;
+    *pos += 10 + len;
+    Ok(bytes)
+}
+
+pub(super) fn files(r: &mut ImageReader<'_>, h: &[u8], out: &mut IndexBuilder) -> Result<()> {
+    // Only the stored, single FAT partition layout has a verified framing.
+    if h[..4] != [254, 239, 1, 0]
+        || h[52] != 3
+        || h[64..66] != [1, 1]
+        || h[67] == 0
+        || !h[67].is_multiple_of(2)
+        || r.parts().len() != 1
+    {
+        return Err(Unsupported);
+    }
+    let padding = u64::from(h[67]) * 256;
+    let mut pos = 512 + padding;
+    let part = r.read_at(pos, 512)?;
+    if part[..3] != [254, 239, 3] || part[3..66] != h[3..66] {
+        return Err(Invalid);
+    }
+    pos += 512;
+    let boot = body(r, &mut pos, 0x17, 512)?;
+    if boot[510..] != [85, 170]
+        || u16le(&boot, 11)? != 512
+        || (&boot[54..57] != b"FAT" && &boot[82..85] != b"FAT")
+    {
+        return Err(Unsupported);
+    }
+    let end = r.len().checked_sub(34).ok_or(Invalid)?;
+    let mut trailer = end;
+    let tail = body(r, &mut trailer, 0x23, 24)?;
+    let catalog = u64le(&tail, 16)?.checked_sub(10).ok_or(Invalid)?;
+    if catalog > u16::MAX as u64 || u64le(&tail, 8)? != padding + catalog + 10 {
+        return Err(Invalid);
+    }
+    let stop = end.checked_sub(u64le(&tail, 8)?).ok_or(Invalid)?;
+    if record(r, stop + padding)? != (5, catalog) {
+        return Err(Invalid);
+    }
+    let mut prefix = String::new();
+    let mut parents = Vec::new();
+    let mut long = vec![];
+    loop {
+        if pos >= stop {
+            return Err(Invalid);
+        }
+        let row = body(r, &mut pos, 4, 56)?;
+        if checksum(0, &row[..32]) != u32le(&row, 32)? {
+            return Err(Invalid);
+        }
+        if row[0] == 0 {
+            if !long.is_empty() || row[..32] != [0; 32] {
+                return Err(Invalid);
+            }
+            let Some(n) = parents.pop() else { break };
+            prefix.truncate(n);
+            continue;
+        }
+        if row[11] == 15 {
+            if long.len() >= 20 {
+                return Err(Limit);
+            }
+            long.push(row[..32].try_into().unwrap());
+            continue;
+        }
+        if row[11] & 8 != 0 || &row[..11] == b".          " || &row[..11] == b"..         " {
+            if !long.is_empty() {
+                return Err(Invalid);
+            }
+            continue;
+        }
+        let directory = row[11] & 16 != 0;
+        let mut name = format!("{prefix}{}", fat::filename(&row, &long)?);
+        long.clear();
+        let size = u64::from(u32le(&row, 28)?);
+        let mut extents = vec![];
+        let mut crc = None;
+        if directory {
+            if parents.len() >= 256 || name.len() >= 4096 {
+                return Err(Limit);
+            }
+            parents.push(prefix.len());
+            name.push('/');
+            prefix.clone_from(&name);
+        } else if size != 0 {
+            let mut remaining = size;
+            while remaining != 0 {
+                let (tag, n) = record(r, pos)?;
+                if tag as u8 != 2
+                    || n != remaining.min(BLOCK as u64)
+                    || (tag & 256 != 0) != (remaining == n)
+                    || pos + 10 + n > stop
+                {
+                    return Err(Invalid);
+                }
+                extents.push(Extent::Data {
+                    offset: pos + 10,
+                    length: n,
+                });
+                remaining -= n;
+                pos += 10 + n;
+            }
+            let sums = body(r, &mut pos, 3, 20)?;
+            if sums[..4] != sums[4..8] {
+                return Err(Invalid);
+            }
+            crc = Some(u32le(&sums, 0)?);
+        }
+        out.push_ghost(
+            Node {
+                name: name.into_bytes(),
+                directory,
+                link: false,
+                special: false,
+                size,
+                modified_dos: u32le(&row, 22)?,
+                extents,
+            },
+            crc,
+        )?;
+    }
+    if body(r, &mut pos, 0x17, 512)? != boot || pos != stop {
+        return Err(Invalid);
     }
     Ok(())
 }

@@ -708,6 +708,7 @@ fn cabinet_start_binds_bounded_raw_names_to_authorized_volume_order() {
             0,
             Default::default(),
             (Some(&[10, 20]), Some(&names)),
+            None,
         )
         .unwrap();
     assert_eq!(&request[..2], &[0, 8]);
@@ -727,7 +728,15 @@ fn cabinet_start_binds_bounded_raw_names_to_authorized_volume_order() {
     assert_eq!(fields.bytes(4096), Ok(names[1].clone()));
     fields.end().unwrap();
     assert_eq!(
-        codec.request(0, 30, None, 0, Default::default(), (Some(&[10, 20]), None)),
+        codec.request(
+            0,
+            30,
+            None,
+            0,
+            Default::default(),
+            (Some(&[10, 20]), None),
+            None
+        ),
         Err(Fault::Invalid)
     );
     assert_eq!(
@@ -737,7 +746,8 @@ fn cabinet_start_binds_bounded_raw_names_to_authorized_volume_order() {
             None,
             0,
             Default::default(),
-            (Some(&[30]), Some(&names))
+            (Some(&[30]), Some(&names)),
+            None
         ),
         Err(Fault::Invalid)
     );
@@ -750,7 +760,8 @@ fn cabinet_start_binds_bounded_raw_names_to_authorized_volume_order() {
             None,
             0,
             Default::default(),
-            (Some(&lengths), Some(&names))
+            (Some(&lengths), Some(&names)),
+            None
         ),
         Err(Fault::Limit)
     );

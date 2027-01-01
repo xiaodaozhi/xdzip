@@ -1216,6 +1216,7 @@ fn start_worker(catalog_only: bool) -> std::io::Result<(Client, Receiver)> {
     let handle = Arc::downgrade(&snapshots);
     let mut active = 0;
     let mut staged: Option<usize> = None;
+    let mut previous_wim: Option<(usize, Archive)> = None;
     spawn_with_shared(move |request, command, control, shared, input_selection| {
         // Only metadata workers mutate the stack. Foreign readers and rename previews
         // use try_lock so that neither blocks on another reader's command.
@@ -1237,6 +1238,26 @@ fn start_worker(catalog_only: bool) -> std::io::Result<(Client, Receiver)> {
         }
         // Page delivery can be cancelled after execute succeeds. Keep the prior
         // snapshot until a request names the session actually shown by the UI.
+        // A cancelled delivery can leave the controller on the prior WIM
+        // image. Its next session-bound command acknowledges which page won.
+        if let Some((index, prior)) = previous_wim.take()
+            && index < levels.len()
+        {
+            if command.navigation_session() == Some(prior.key.session.get()) {
+                levels[index] = Some(prior);
+            } else if command.navigation_session().is_none()
+                && !matches!(
+                    command,
+                    Command::Open(_)
+                        | Command::OpenWithRecoveryHint(_)
+                        | Command::OpenWithPassword { .. }
+                        | Command::OpenWithFilenameEncoding { .. }
+                        | Command::OpenVerifiedArchive { .. }
+                )
+            {
+                previous_wim = Some((index, prior));
+            }
+        }
         let session_at = |i: usize| levels[i].as_ref().map(|a| a.key().session.get());
         let mut slot = active;
         if let (Some(candidate), Some(session)) = (staged, command.navigation_session()) {
@@ -1253,7 +1274,7 @@ fn start_worker(catalog_only: bool) -> std::io::Result<(Client, Receiver)> {
         }
         let mut entering = None;
         let mut returning = false;
-        let command = match command {
+        let mut command = match command {
             Command::OpenNested {
                 entry,
                 session,
@@ -1317,6 +1338,15 @@ fn start_worker(catalog_only: bool) -> std::io::Result<(Client, Receiver)> {
             }
             _ => command,
         };
+        let prior_view = if let Some(archive) = levels[slot].as_ref()
+            && let Some(view) = archive
+                .switch_wim(&mut command, control)
+                .map_err(scan_error)?
+        {
+            levels[slot].replace(view)
+        } else {
+            None
+        };
         let (ancestors, current) = levels.split_at_mut(slot);
         let mut result = execute(
             (ancestors, &mut current[0]),
@@ -1327,6 +1357,13 @@ fn start_worker(catalog_only: bool) -> std::io::Result<(Client, Receiver)> {
             catalog_only,
             input_selection,
         );
+        if let Some(prior) = prior_view {
+            if result.is_ok() {
+                previous_wim = Some((slot, prior));
+            } else {
+                levels[slot] = Some(prior);
+            }
+        }
         if let Some((prior, entry)) = entering {
             if let Ok(Payload::Page {
                 update_allowed,
@@ -1377,6 +1414,7 @@ fn start_worker(catalog_only: bool) -> std::io::Result<(Client, Receiver)> {
         } else if returning && result.is_ok() {
             staged = Some(slot);
         } else if levels[slot].is_none() || matches!(result, Err("source_changed")) {
+            previous_wim = None;
             levels.clear();
             levels.push(None);
             active = 0;
@@ -1818,6 +1856,13 @@ fn execute(
         }
         _ => 0,
     };
+    let expanded = if let Some(current) = archive.as_mut().filter(|a| {
+        a.source.wim_images.is_some() && command.navigation_session() == Some(a.key().session.get())
+    }) {
+        current.prepare_wim(&command, control)?
+    } else {
+        false
+    };
     let (session, directory, text, offset, sort, query, generation, revision, replace_navigation) =
         match command {
             Command::Recover {
@@ -1888,12 +1933,15 @@ fn execute(
                     .ok_or("stale_session")?;
                 let result = if let Some(source) = source {
                     let owner = source.levels.upgrade().ok_or("copy_source_changed")?;
-                    let levels = owner.try_lock().map_err(|_| "busy")?;
+                    let mut levels = owner.try_lock().map_err(|_| "busy")?;
                     let other = levels
-                        .iter()
+                        .iter_mut()
                         .flatten()
                         .find(|a| a.key().session.get() == source.session)
                         .ok_or("copy_source_changed")?;
+                    if other.source.wim_images.is_some() {
+                        other.prepare_wim_selection(&[], control)?;
+                    }
                     current.compare_locations(Some(other), &roots, false, exact, control)
                 } else {
                     current.compare_locations(None, &roots, local, exact, control)
@@ -2137,15 +2185,16 @@ fn execute(
                     .ok_or("stale_session")?;
                 let job = {
                     let owner = source.levels.upgrade().ok_or("copy_source_changed")?;
-                    let levels = owner.try_lock().map_err(|e| match e {
+                    let mut levels = owner.try_lock().map_err(|e| match e {
                         TryLockError::WouldBlock => "busy",
                         TryLockError::Poisoned(_) => "copy_source_changed",
                     })?;
                     let from = levels
-                        .iter()
+                        .iter_mut()
                         .flatten()
                         .find(|a| a.key().session.get() == source.session)
                         .ok_or("copy_source_changed")?;
+                    from.prepare_wim_selection(&options.selected, control)?;
                     target.copy_entries_job(from, options, control)?
                 };
                 let id = shared.enqueue_task(
@@ -2510,7 +2559,11 @@ fn execute(
                     Path::new(&path),
                     control,
                     password,
-                    !catalog_only,
+                    if catalog_only {
+                        crate::ScanMode::Catalog
+                    } else {
+                        crate::ScanMode::Interactive
+                    },
                     verification
                         .as_ref()
                         .map(|(size, digest)| (*size, digest.as_str())),
@@ -2587,6 +2640,17 @@ fn execute(
         .as_mut()
         .filter(|a| a.key().session.get() == session)
         .ok_or("stale_session")?;
+    let replace_navigation = replace_navigation
+        || expanded
+        || (query == 0 && archive.source.wim_images.is_some() && archive.wim_navigation_pending);
+    let directory = if archive.source.wim_images.is_some()
+        && archive.directories.is_none()
+        && let Some(id) = directory.strip_prefix('d')
+    {
+        id.to_owned()
+    } else {
+        directory
+    };
     let archive_total = archive.len() as u64;
     let summary = replace_navigation
         .then(|| {
@@ -2654,6 +2718,9 @@ fn execute(
             crate::query::QueryError::Scan(error) => fail(error),
             crate::query::QueryError::Stale => "stale_query",
         })?;
+    if replace_navigation {
+        archive.wim_navigation_pending = false;
+    }
     Ok(Payload::Page {
         update_allowed,
         protection_mode: archive.protection_mode,

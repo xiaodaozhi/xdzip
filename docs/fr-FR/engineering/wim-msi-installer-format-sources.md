@@ -13,13 +13,13 @@ Cette page décrit les références techniques, les restrictions de licence et l
 - Implémentation de référence : `ebiggers/wimlib`, commit `cd5e231c348c255ae5088873b5a66ee0eb96fa07`.
 - Le projet propose la licence GPLv3+ et, sous conditions, la licence LGPL-2.1+ pour sa bibliothèque. Le choix de LGPL suppose notamment que des dépendances tierces telles que `libntfs-3g` n’imposent pas les conditions GPL.
 
-WIM et SWM sans compression, XPRESS/LZX par blocs de 32 Kio ou LZMS et ESD avec un seul groupe solide LZMS. Le nom, l’architecture et la version peuvent être affichés.
+WIM et SWM sans compression, XPRESS/LZX par blocs de 32 Kio ou LZMS et ESD avec un seul groupe solide LZMS. Le nom, l’architecture et la version peuvent être affichés. L’application de bureau affiche les images puis charge les dossiers de celle que vous choisissez. Une recherche à la racine ou une opération sur toute l’archive exige l’index complet.
 
 **VHD, VHDX, GHO**
 
-VHD/VHDX fixes, dynamiques et différentiels avec FAT, exFAT, NTFS (LZNT1) ou ext4 à extents démonté proprement. Flux de secteurs GHO/GHS expérimentaux.
+VHD/VHDX fixes, dynamiques et différentiels avec FAT, exFAT, NTFS (LZNT1) ou ext4 à extents démonté proprement. Flux de secteurs GHO/GHS expérimentaux. Lecture également des enregistrements de fichiers non compressés d’une seule partition FAT dans un fichier GHO unique.
 
-Ouvrez `disk.gho` avec les parties consécutives à partir de `disk001.ghs` dans le même dossier. Ghost par fichiers et les images chiffrées ne sont pas pris en charge. Placez le parent de `disk.vhdx` à côté sous le nom `disk.parent.vhdx`. Même règle pour VHD. Les identifiants sont vérifiés sur huit niveaux au plus. Le journal est rejoué en mémoire sans agrandir le fichier.
+Ouvrez `disk.gho` avec les parties consécutives à partir de `disk001.ghs` dans le même dossier. Les autres structures de fichiers et les images chiffrées ne sont pas prises en charge. Placez le parent de `disk.vhdx` à côté sous le nom `disk.parent.vhdx`. Même règle pour VHD. Les identifiants sont vérifiés sur huit niveaux au plus. Le journal est rejoué en mémoire sans agrandir le fichier.
 
 L’index accepte 250 000 entrées et lit au plus 512 Mio de métadonnées. La table principale NTFS est lue par pages jusqu’à 384 Mio. Les limites de sélection restent en vigueur. Les ressources WIM sont vérifiées par SHA-1. Sans montage ni écriture.
 

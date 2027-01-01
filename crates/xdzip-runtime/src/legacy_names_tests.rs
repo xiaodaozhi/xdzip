@@ -65,8 +65,16 @@ fn explicit_big5_applies_to_undeclared_names_in_browse_check_and_extraction() {
     ] {
         let path = temp.0.join(format!("manual.{extension}"));
         fs::write(&path, bytes).unwrap();
-        let archive =
-            Archive::scan_source(&path, &control, None, true, None, Some("Big5"), None).unwrap();
+        let archive = Archive::scan_source(
+            &path,
+            &control,
+            None,
+            crate::ScanMode::Complete,
+            None,
+            Some("Big5"),
+            None,
+        )
+        .unwrap();
         assert_eq!(archive.rows[0].name_bytes(), "中.txt".as_bytes());
         assert!(!archive.update_allowed);
         if extension == "zip" {

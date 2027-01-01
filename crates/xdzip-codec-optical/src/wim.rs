@@ -178,6 +178,22 @@ pub(super) fn scan(reader: &mut ImageReader<'_>, limits: ScanLimits) -> Result<I
     if u16le(&first, 42)? as usize != parts.len() {
         return Err(ScanError::MissingVolume);
     }
+    let order = reader.wim_images().filter(|_| count > 1);
+    let interactive = order.is_some();
+    let order: Vec<usize> = match order {
+        Some(ids) => {
+            let mut seen = BTreeSet::new();
+            ids.iter()
+                .map(|&i| {
+                    if i == 0 || i as usize > count || !seen.insert(i) {
+                        return Err(Invalid);
+                    }
+                    Ok(i as usize - 1)
+                })
+                .collect::<Result<_>>()?
+        }
+        None => (0..count).collect(),
+    };
     let mut base = 0u64;
     let mut blobs = BTreeMap::new();
     let mut images = Vec::new();
@@ -209,6 +225,10 @@ pub(super) fn scan(reader: &mut ImageReader<'_>, limits: ScanLimits) -> Result<I
             || pos.checked_add(len).is_none_or(|e| e > length)
         {
             return Err(Invalid);
+        }
+        if order.is_empty() {
+            base += length;
+            continue;
         }
         tables = tables.checked_sub(len).ok_or(Limit)?;
         let table = reader.read_at(base + pos, len as usize)?;
@@ -289,10 +309,6 @@ pub(super) fn scan(reader: &mut ImageReader<'_>, limits: ScanLimits) -> Result<I
                 if index != 0 || images.len() >= count {
                     return Err(Invalid);
                 }
-                budget = u64::checked_sub(budget, r.size).ok_or(Limit)?;
-                if r.size > 128 << 20 {
-                    return Err(Limit);
-                }
                 images.push(r);
             } else if blobs.insert(r.hash, r).is_some() {
                 return Err(Invalid);
@@ -303,11 +319,31 @@ pub(super) fn scan(reader: &mut ImageReader<'_>, limits: ScanLimits) -> Result<I
     if base != reader.len() {
         return Err(Invalid);
     }
-    if images.len() != count {
+    if !order.is_empty() && images.len() != count {
         return Err(Invalid);
     }
     let mut out = IndexBuilder::new(Format::Wim, limits);
-    for (id, r) in images.iter().enumerate() {
+    // Roots must keep their IDs and metadata as images are opened. No blob
+    // lookup or metadata decompression is needed for the initial page.
+    if interactive {
+        for label in &labels {
+            out.push(Node {
+                name: format!("{label}/").into_bytes(),
+                directory: true,
+                link: false,
+                special: false,
+                size: 0,
+                modified_dos: 0,
+                extents: vec![],
+            })?;
+        }
+    }
+    for id in order {
+        let r = &images[id];
+        budget = u64::checked_sub(budget, r.size).ok_or(Limit)?;
+        if r.size > 128 << 20 {
+            return Err(Limit);
+        }
         let mut data = Vec::with_capacity(r.size as usize);
         r.decode(reader, |bytes| {
             data.extend_from_slice(bytes);
@@ -381,6 +417,9 @@ pub(super) fn scan(reader: &mut ImageReader<'_>, limits: ScanLimits) -> Result<I
                 };
                 if dir && !link && child != 0 {
                     todo.push((child, path.clone(), depth + 1));
+                }
+                if interactive && depth == 0 {
+                    break;
                 }
                 out.push(Node {
                     name: path.into_bytes(),

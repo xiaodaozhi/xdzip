@@ -118,6 +118,7 @@ mod ffi {
             records: &[CreationRow],
             options: &CreationOptions,
         ) -> u8;
+        #[allow(clippy::too_many_arguments)]
         fn run_optical(
             operation: u8,
             format: u8,
@@ -126,6 +127,7 @@ mod ffi {
             entries: u32,
             name_bytes: u32,
             volumes: &[u64],
+            wim_images: &[u32],
         ) -> u8;
         fn run_cab(
             operation: u8,
@@ -178,6 +180,7 @@ struct Source {
     position: u64,
     volumes: Vec<u64>,
     volume_names: Vec<Vec<u8>>,
+    wim_images: Option<Vec<u32>>,
 }
 impl Read for Source {
     fn read(&mut self, output: &mut [u8]) -> io::Result<usize> {
@@ -214,6 +217,9 @@ impl Seek for Source {
     }
 }
 impl ReadSource for Source {
+    fn wim_images(&self) -> Option<&[u32]> {
+        self.wim_images.as_deref()
+    }
     fn oem_to_ansi_wide(
         &self,
         input: &[u16],
@@ -364,6 +370,7 @@ impl DecodedSink for Output {
         Ok(())
     }
 }
+#[allow(clippy::too_many_arguments)]
 fn run(
     operation: u8,
     format: u8,
@@ -372,6 +379,7 @@ fn run(
     entries: u32,
     name_bytes: u32,
     volumes: &[u64],
+    wim_images: &[u32],
 ) -> Result<(), u8> {
     if !matches!(operation, 0 | 1 | 3) {
         return Err(3);
@@ -392,6 +400,7 @@ fn run(
         position: 0,
         volumes: volumes.to_vec(),
         volume_names: Vec::new(),
+        wim_images: wim_images.strip_prefix(&[0]).map(<[u32]>::to_vec),
     };
     let limits = ScanLimits {
         entries: entries as usize,
@@ -495,6 +504,7 @@ fn decode_rows_with_password(
         selected = next.value;
     }
 }
+#[allow(clippy::too_many_arguments)]
 fn run_optical(
     operation: u8,
     format: u8,
@@ -503,12 +513,13 @@ fn run_optical(
     entries: u32,
     name_bytes: u32,
     volumes: &[u64],
+    wim_images: &[u32],
 ) -> u8 {
     // No unwind crosses the generated CXX boundary. OOM/abort still kills only
     // this isolated worker; the host rejects its incomplete staged output.
     match std::panic::catch_unwind(|| {
         run(
-            operation, format, length, selected, entries, name_bytes, volumes,
+            operation, format, length, selected, entries, name_bytes, volumes, wim_images,
         )
     }) {
         Ok(Ok(())) => 0,

@@ -261,7 +261,12 @@ pub(super) fn scan(
 ) -> Result<Index> {
     let mut out = IndexBuilder::new(format, limits);
     if format == Format::Gho {
-        let disks = ghost::open(reader)?;
+        let header = reader.read_at(0, 512)?;
+        if header[8..10] == [1, 1] {
+            ghost::files(reader, &header, &mut out)?;
+            return Ok(out.finish());
+        }
+        let disks = ghost::open(reader, &header)?;
         let multiple = disks.len() > 1;
         for (i, disk) in disks.into_iter().enumerate() {
             scan_disk(reader, disk, multiple.then_some(i + 1), &mut out)?;

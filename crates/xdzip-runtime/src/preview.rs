@@ -174,6 +174,9 @@ impl ReadSource for Source<'_> {
     fn source_name_hint(&self) -> Option<&str> {
         self.source.source_name_hint()
     }
+    fn wim_images(&self) -> Option<&[u32]> {
+        xdzip_codec_api::ReadSource::wim_images(self.source)
+    }
     fn volume_lengths(&self) -> Option<&[u64]> {
         self.source.volume_lengths()
     }

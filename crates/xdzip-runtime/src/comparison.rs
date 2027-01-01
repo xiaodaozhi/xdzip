@@ -421,13 +421,19 @@ impl Archive {
                 .map_err(|e| e.code())?;
             Source::Directory(&directory)
         } else {
-            other =
-                Self::scan_source(path, control, None, false, None, None, None).map_err(|err| {
-                    match err {
-                        ScanError::SourceChanged => "source_io",
-                        _ => crate::service::scan_error(err),
-                    }
-                })?;
+            other = Self::scan_source(
+                path,
+                control,
+                None,
+                crate::ScanMode::Catalog,
+                None,
+                None,
+                None,
+            )
+            .map_err(|err| match err {
+                ScanError::SourceChanged => "source_io",
+                _ => crate::service::scan_error(err),
+            })?;
             Source::Archive(&other)
         };
         let mut sources = [baseline, Source::Archive(self)];

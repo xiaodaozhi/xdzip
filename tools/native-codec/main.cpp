@@ -435,6 +435,17 @@ static void parse_request() {
             request.comment_ids.push_back(id);
         }
         fields.end();
+    } else if (request.format == 11 && fields.position < bytes.size()) {
+        // Zero means full catalog, one means just the image roots.
+        count = fields.u32();
+        if (count > 1025)
+            throw Failure{4};
+        if (count) {
+            request.wim_images.push_back(0);
+            for (uint32_t i = 1; i < count; ++i)
+                request.wim_images.push_back(fields.u32());
+        }
+        fields.end();
     } else if (request.format == 8) {
         count = fields.u32();
         if (count == 0 || count != request.volumes.size())

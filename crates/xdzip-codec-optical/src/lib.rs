@@ -200,6 +200,7 @@ impl PayloadReader for Payload<'_> {
             return Err(DecodeError::Limit);
         }
         let mut total = 0u64;
+        let mut crc = 0;
         for extent in &record.extents {
             let length = match extent {
                 Extent::Ntfs(unit) => {
@@ -249,6 +250,9 @@ impl PayloadReader for Payload<'_> {
                     }
                 }
                 self.work -= take as u64;
+                if record.ghost_crc.is_some() {
+                    crc = disk::ghost::checksum(crc, &self.buffer[..take]);
+                }
                 sink.write_chunk(&self.buffer[..take])?;
                 at += take as u64;
                 total = total.checked_add(take as u64).ok_or(DecodeError::Limit)?;
@@ -257,7 +261,7 @@ impl PayloadReader for Payload<'_> {
                 }
             }
         }
-        if total != entry.size {
+        if total != entry.size || record.ghost_crc.is_some_and(|expected| expected != crc) {
             return Err(DecodeError::Integrity);
         }
         control.check().map_err(decode_error)

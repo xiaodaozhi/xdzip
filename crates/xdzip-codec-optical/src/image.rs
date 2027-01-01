@@ -27,6 +27,7 @@ pub(crate) struct Node {
 
 pub(crate) struct Record {
     pub entry: Entry,
+    pub ghost_crc: Option<u32>,
     pub extents: Vec<Extent>,
     unlabelled_name: bool,
 }
@@ -92,6 +93,9 @@ impl<'a> ImageReader<'a> {
         self.base = base;
         self.length = size;
     }
+    pub(crate) fn wim_images(&self) -> Option<&[u32]> {
+        self.source.wim_images()
+    }
     pub(crate) fn parts(&self) -> Vec<u64> {
         self.source
             .volume_lengths()
@@ -120,7 +124,7 @@ impl<'a> ImageReader<'a> {
         let mut legacy = Vec::with_capacity(index.records.len());
         for record in index.records {
             rows.push(record.entry);
-            spans.push(record.extents);
+            spans.push((record.extents, record.ghost_crc));
             legacy.push(record.unlabelled_name);
         }
         xdzip_codec_api::names::resolve(&mut rows, &legacy, false, self.control, limits)?;
@@ -137,7 +141,8 @@ impl<'a> ImageReader<'a> {
                 .into_iter()
                 .zip(spans)
                 .zip(legacy)
-                .map(|((entry, extents), unlabelled_name)| Record {
+                .map(|((entry, (extents, ghost_crc)), unlabelled_name)| Record {
+                    ghost_crc,
                     entry,
                     extents,
                     unlabelled_name,
@@ -315,8 +320,14 @@ impl IndexBuilder {
         self.records.push(Record {
             entry,
             extents: node.extents,
+            ghost_crc: None,
             unlabelled_name,
         });
+        Ok(())
+    }
+    pub(crate) fn push_ghost(&mut self, node: Node, crc: Option<u32>) -> Result<(), ScanError> {
+        self.push(node)?;
+        self.records.last_mut().ok_or(ScanError::Invalid)?.ghost_crc = crc;
         Ok(())
     }
     pub(crate) fn finish(self) -> Index {

@@ -13,13 +13,13 @@ Diese Seite beschreibt technische Referenzen, Lizenzbeschränkungen und Vorausse
 - Referenzimplementierung: `ebiggers/wimlib`, Commit `cd5e231c348c255ae5088873b5a66ee0eb96fa07`.
 - Das Repository bietet GPLv3+ für das Projekt und eine bedingte LGPL-2.1+-Option für den Bibliotheksteil. Die LGPL-Option setzt unter anderem voraus, dass Abhängigkeiten Dritter wie `libntfs-3g` keine GPL-Bedingungen erzwingen.
 
-WIM und SWM ohne Komprimierung, mit XPRESS/LZX in 32-KiB-Blöcken oder LZMS sowie ESD mit einem soliden LZMS-Blockverbund. Name, Architektur und Version können angezeigt werden.
+WIM und SWM ohne Komprimierung, mit XPRESS/LZX in 32-KiB-Blöcken oder LZMS sowie ESD mit einem soliden LZMS-Blockverbund. Name, Architektur und Version können angezeigt werden. Die Desktop-App listet zuerst die Abbilder auf und lädt Verzeichnisse nach Auswahl. Die Suche auf oberster Ebene und Aktionen für das gesamte Archiv benötigen den vollständigen Index.
 
 **VHD, VHDX, GHO**
 
-Feste, dynamische und differenzierende VHD/VHDX mit FAT, exFAT, NTFS (LZNT1) oder sauber ausgehängtem ext4 mit Extents. Experimentelle GHO/GHS-Sektorströme.
+Feste, dynamische und differenzierende VHD/VHDX mit FAT, exFAT, NTFS (LZNT1) oder sauber ausgehängtem ext4 mit Extents. Experimentelle GHO/GHS-Sektorströme. Auch unkomprimierte Dateieinträge einer einzelnen FAT-Partition in einer einzelnen GHO-Datei werden gelesen.
 
-Öffnen Sie `disk.gho` neben den fortlaufend nummerierten Teilen ab `disk001.ghs`. Dateibasiertes Ghost und verschlüsselte Abbilder werden nicht unterstützt. Legen Sie die Basis von `disk.vhdx` als `disk.parent.vhdx` daneben. Für VHD gilt das gleiche Schema. Bis zu acht Ebenen werden anhand der IDs geprüft. Die Protokollwiedergabe erfolgt im Speicher ohne Dateierweiterung.
+Öffnen Sie `disk.gho` neben den fortlaufend nummerierten Teilen ab `disk001.ghs`. Andere Dateistrukturen und verschlüsselte Abbilder werden nicht unterstützt. Legen Sie die Basis von `disk.vhdx` als `disk.parent.vhdx` daneben. Für VHD gilt das gleiche Schema. Bis zu acht Ebenen werden anhand der IDs geprüft. Die Protokollwiedergabe erfolgt im Speicher ohne Dateierweiterung.
 
 Der Index umfasst bis zu 250.000 Einträge und liest bis zu 512 MiB Metadaten. Die NTFS-Masterdateitabelle wird seitenweise bis 384 MiB gelesen. Auswahlgrenzen gelten weiterhin. WIM-Ressourcen werden mit SHA-1 geprüft. Kein Einhängen oder Zurückschreiben.
 

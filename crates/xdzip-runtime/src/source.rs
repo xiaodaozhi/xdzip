@@ -61,6 +61,7 @@ pub(crate) struct Source {
     name: PathBuf,
     position: u64,
     tail: Option<std::sync::Arc<xdzip_codec_zip::split::NormalizedTail>>,
+    pub(crate) wim_images: Option<Vec<u32>>,
     filename_encoding: Option<&'static str>,
 }
 #[derive(Clone)]
@@ -192,6 +193,7 @@ impl Source {
             parts: vec![Part::whole(path, version, 0)],
             position: 0,
             tail: None,
+            wim_images: None,
             filename_encoding: None,
             ancestors: Vec::new(),
             parent_entry: 0,
@@ -243,6 +245,7 @@ impl Source {
                 volume_directory: directory.map(Arc::new),
                 position: 0,
                 tail: None,
+                wim_images: None,
                 filename_encoding: None,
                 ancestors: Vec::new(),
                 parent_entry: 0,
@@ -590,6 +593,7 @@ impl Source {
             name,
             position: 0,
             tail: None,
+            wim_images: None,
             filename_encoding: None,
             ancestors: Vec::new(),
             parent_entry: 0,
@@ -637,6 +641,7 @@ impl Source {
             name: self.name.clone(),
             position: 0,
             tail: self.tail.clone(),
+            wim_images: self.wim_images.clone(),
             filename_encoding: self.filename_encoding,
             ancestors: self.ancestors.clone(),
             parent_entry: self.parent_entry,
@@ -842,6 +847,9 @@ impl Source {
     }
 }
 impl xdzip_codec_api::ReadSource for Source {
+    fn wim_images(&self) -> Option<&[u32]> {
+        self.wim_images.as_deref()
+    }
     fn filename_encoding(&self) -> Option<&'static str> {
         self.filename_encoding
     }

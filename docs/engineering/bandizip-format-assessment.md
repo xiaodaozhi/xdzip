@@ -46,7 +46,7 @@ The table uses the following meanings. **Admitted** means the current registry, 
 | TLZ | Alias/profile | LZMA-filtered TAR alias. |
 | TXZ | Alias/profile | XZ-filtered TAR alias. |
 | UDF | Admitted | Create [UDF 1.02](iso-creation.md) data images. Existing UDF and hybrid images are read-only. |
-| WIM | Admitted | WIM and SWM, Store, 32 KiB XPRESS/LZX, LZMS and single solid LZMS packs in ESD. Image labels can include name, architecture and version. |
+| WIM | Admitted | WIM and SWM, Store, 32 KiB XPRESS/LZX, LZMS and single solid LZMS packs in ESD. Image labels can include name, architecture and version. The desktop lists images first and loads directories on selection. Root searches and whole-archive operations require the full index. |
 | XPI | Alias/profile | ZIP content under the XPI suffix; content validation remains authoritative. |
 | XZ | Admitted | XZ and TAR.XZ with LZMA2, declared checks and admitted filters. |
 | Z | Admitted | Unix compress LZW and TAR.Z/TAZ aliases. |

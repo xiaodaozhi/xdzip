@@ -15,6 +15,11 @@ use xdzip_domain::identity::EntryId;
 
 /// Seekable input supplied by the host; codecs do not open arbitrary paths.
 pub trait ReadSource: Read + Seek {
+    /// For interactive multi-image WIMs, publish roots first, then these
+    /// one-based images in order. None requests the complete original catalog.
+    fn wim_images(&self) -> Option<&[u32]> {
+        None
+    }
     /// Host-selected charset for unlabelled filenames in this immutable archive session.
     fn filename_encoding(&self) -> Option<&'static str> {
         None

@@ -1519,3 +1519,192 @@ fn iso_extent_above_four_gib_reads_host_sparse_source_without_large_allocations(
     assert!(source.high_read > 4 * 1024 * 1024 * 1024);
     assert!(source.read_bytes < 2 * 1024 * 1024);
 }
+
+fn two_image_wim(files: usize) -> Vec<u8> {
+    use sha1::{Digest, Sha1};
+    let mut image = vec![0u8; 208];
+    image[..8].copy_from_slice(b"MSWIM\0\0\0");
+    image[8] = 208;
+    image[13] = 13;
+    image[14] = 1;
+    image[40] = 1;
+    image[42] = 1;
+    image[44] = 2;
+    let mut table = vec![];
+    for (tag, payload) in [("A", b"one"), ("B", b"two")] {
+        let mut meta = vec![0; 120 + 120 * files + 8];
+        meta[0] = 8;
+        meta[8] = 104;
+        meta[16] = 16;
+        meta[24] = 120;
+        for (i, row) in meta[120..].as_chunks_mut::<120>().0.iter_mut().enumerate() {
+            row[0] = 120;
+            row[8] = 32;
+            row[100] = 14;
+            for (j, c) in format!("{tag}{i:06}").bytes().enumerate() {
+                row[102 + 2 * j] = c;
+            }
+        }
+        meta[184..204].copy_from_slice(&Sha1::digest(payload));
+        table.extend((meta.len() as u64 | 2 << 56).to_le_bytes());
+        table.extend((image.len() as u64).to_le_bytes());
+        table.extend((meta.len() as u64).to_le_bytes());
+        table.extend([1, 0, 1, 0, 0, 0]);
+        table.extend(Sha1::digest(&meta));
+        image.extend(meta);
+    }
+    for bytes in [b"one", b"two"] {
+        table.extend(3u64.to_le_bytes());
+        table.extend((image.len() as u64).to_le_bytes());
+        table.extend(3u64.to_le_bytes());
+        table.extend([1, 0, 1, 0, 0, 0]);
+        table.extend(Sha1::digest(bytes));
+        image.extend(bytes);
+    }
+    let at = image.len() as u64;
+    image[48] = 200;
+    image[55] = 2;
+    image[56..64].copy_from_slice(&at.to_le_bytes());
+    image[64] = 200;
+    image.extend(table);
+    image
+}
+
+#[test]
+#[ignore = "requires isolated worker, optionally an independent two-image XDZIP_TEST_WIM"]
+fn wim_interactive_session_expands_only_requested_images() {
+    use crate::service::Command;
+    let fixture = Fixture::new();
+    let path = std::env::var_os("XDZIP_TEST_WIM")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            let path = fixture.0.join("small.wim");
+            std::fs::write(&path, two_image_wim(2)).unwrap();
+            path
+        });
+    let control = Cancellation::default();
+    let open = |path: &Path| {
+        Archive::scan_source(
+            path,
+            &control,
+            None,
+            crate::ScanMode::Interactive,
+            None,
+            None,
+            None,
+        )
+        .unwrap()
+    };
+    let mut archive = open(&path);
+    assert_eq!(archive.len(), 2);
+    let browse = |directory: &str| Command::Browse {
+        session: 1,
+        directory: directory.into(),
+        text: String::new(),
+        query: 0,
+        generation: 0,
+        revision: 0,
+        offset: 0,
+        sort: 0,
+        focus_entry: 0,
+        remember: vec![],
+    };
+    assert!(archive.prepare_wim(&browse("d2"), &control).unwrap());
+    assert_eq!(archive.len(), 4);
+    assert!(!archive.prepare_wim(&browse("2"), &control).unwrap());
+    let contents = known_contents(&archive);
+    assert!(contents.keys().all(|name| name.starts_with('2')));
+    assert!(contents.values().any(|data| data == b"two"));
+    let before = archive.rows.clone();
+    assert!(
+        archive
+            .prepare_wim(&Command::Check { session: 1 }, &control)
+            .unwrap()
+    );
+    assert!(archive.rows.starts_with(&before));
+    assert_eq!(
+        known_contents(&archive),
+        known_contents(&Archive::open(&path, &control).unwrap())
+    );
+    let mut data = std::fs::read(&path).unwrap();
+    let table = u64::from_le_bytes(data[56..64].try_into().unwrap()) as usize;
+    let pos = u64::from_le_bytes(data[table + 8..table + 16].try_into().unwrap()) as usize;
+    data[pos + 10] ^= 1;
+    let dir = Fixture::new();
+    let file = dir.0.join("bad.wim");
+    std::fs::write(&file, data).unwrap();
+    let mut archive = open(&file);
+    assert!(archive.prepare_wim(&browse("2"), &control).unwrap());
+    assert!(archive.prepare_wim(&browse("d1"), &control).is_err());
+    assert_eq!(known_contents(&archive), contents);
+    let target = dir.0.join("healthy");
+    std::fs::create_dir(&target).unwrap();
+    let mut options = readonly_options(&archive, &target);
+    options.selected = vec!["2".into()];
+    let job = archive.extraction_job(options, &control).unwrap();
+    task(false, |control, publish| {
+        extraction::run(job, 2, control, publish)
+    });
+    for (name, bytes) in contents {
+        assert_eq!(std::fs::read(target.join(name)).unwrap(), bytes);
+    }
+    assert!(Archive::open(&file, &control).is_err());
+}
+
+#[test]
+#[ignore = "requires isolated worker, exercises two 125000-file WIM trees via desktop service"]
+fn wim_interactive_large_images_have_independent_budgets() {
+    use crate::service::{self, Command, Payload};
+    // Each tree fits separately but together with their roots they
+    // exceed the catalog limit. No host files are created for the rows.
+    let image = two_image_wim(125000);
+    let root = Fixture::new();
+    let path = root.0.join("large.wim");
+    std::fs::write(&path, image).unwrap();
+    let (client, mut receiver) = service::start().unwrap();
+    let mut page = |command| {
+        let id = client.submit_wait(command).unwrap();
+        let event = receiver.receive().unwrap();
+        assert_eq!(event.request, id);
+        let Payload::Page {
+            session,
+            archive_total,
+            total,
+            rows,
+            ..
+        } = event.payload
+        else {
+            panic!("unexpected response {:?}", event.payload);
+        };
+        assert!(matches!(
+            receiver.receive().unwrap().payload,
+            Payload::Finished("")
+        ));
+        (session, archive_total, total, rows[0].name.clone())
+    };
+    let (session, all, total, _) = page(Command::Open(path.to_string_lossy().into_owned()));
+    assert_eq!((all, total), (2, 2));
+    let browse = |session, directory: &str| Command::Browse {
+        session,
+        directory: directory.into(),
+        text: String::new(),
+        query: 0,
+        generation: 0,
+        revision: 0,
+        offset: 0,
+        sort: 0,
+        focus_entry: 0,
+        remember: vec![],
+    };
+    let (first, all, n, name) = page(browse(session, "d2"));
+    assert_eq!((all, n), (125002, 125000));
+    assert!(name.starts_with("2/B"));
+    let (second, all, n, name) = page(browse(first, "1"));
+    assert_ne!(first, second);
+    assert_eq!((all, n), (125002, 125000));
+    assert!(name.starts_with("1/A"));
+    // An abandoned page must not invalidate the preceding session.
+    let (restored, _, _, name) = page(browse(first, "2"));
+    assert_eq!(restored, first);
+    assert!(name.starts_with("2/B"));
+}
