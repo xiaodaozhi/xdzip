@@ -192,13 +192,18 @@ pub(super) fn enumerate(
         8 => "LZMS",
         _ => "WIM",
     };
+    let part_count = parts.len();
     let description = |i: usize| {
         format!(
-            "{}/{} / {} / {} B",
+            "{}/{} / {} / {} B / WIM {}.{}.{} / {} vol.",
             i + 1,
             count,
             method,
-            u32::from_le_bytes(first[20..24].try_into().unwrap())
+            u32::from_le_bytes(first[20..24].try_into().unwrap()),
+            first[14],
+            first[13],
+            first[12],
+            part_count
         )
     };
     let mut order = reader.wim_images();
@@ -265,86 +270,105 @@ pub(super) fn enumerate(
         }
         tables = tables.checked_sub(len).ok_or(Limit)?;
         let table = reader.read_at(base + pos, len as usize)?;
-        let mut pack = None;
-        for row in table.as_chunks::<50>().0 {
-            reader.check()?;
-            if u16le(row, 24)? as usize != index + 1 {
-                return Err(Invalid);
-            }
-            let mut r = if row[7] == 16 {
-                let n = u64le(row, 0)? & 0xff_ffff_ffff_ffff;
-                let p = u64le(row, 8)?;
-                match u64le(row, 16)? {
-                    0x1_0000_0000 => {
-                        if p < 208
-                            || n < 20
-                            || p.checked_add(n).is_none_or(|e| e > length)
-                            || p < pos + len && p + n > pos
-                        {
-                            return Err(Invalid);
-                        }
-                        let h = reader.read_at(base + p, 16)?;
-                        let chunk = u32le(&h, 8)?;
-                        if u32le(&h, 12)? != 3
-                            || !chunk.is_power_of_two()
-                            || !(4096..=67108864).contains(&chunk)
-                            || pack.is_some()
-                        {
-                            return Err(Unsupported);
-                        }
-                        let size = u64le(&h, 0)?;
-                        let count = size.div_ceil(chunk as u64);
-                        if count == 0 || count > 262144 || 16 + 4 * count > n {
-                            return Err(Limit);
-                        }
-                        let table = reader.read_at(base + p + 16, 4 * count as usize)?;
-                        let mut at = base + p + 16 + count * 4;
-                        let mut offsets = vec![at];
-                        for i in 0..count {
-                            let bytes = u32le(&table, 4 * i as usize)? as u64;
-                            if bytes == 0 || bytes > (chunk as u64).min(size - i * chunk as u64) {
-                                return Err(Invalid);
-                            }
-                            at = at.checked_add(bytes).ok_or(Invalid)?;
-                            offsets.push(at);
-                        }
-                        if at != base + p + n {
-                            return Err(Invalid);
-                        }
-                        pack = Some((p, n, chunk, Arc::new(Solid { size, offsets })));
-                        continue;
-                    }
-                    0 => {
-                        let (offset, packed, chunk, solid) = pack.clone().ok_or(Invalid)?;
-                        if n == 0 || p.checked_add(n).is_none_or(|e| e > solid.size) {
-                            return Err(Invalid);
-                        }
-                        Resource {
-                            offset,
-                            packed,
-                            size: n,
-                            method: 8,
-                            chunk,
-                            hash: span(row, 30, 20)?.try_into().unwrap(),
-                            solid: Some((p, solid)),
-                        }
-                    }
-                    _ => return Err(Unsupported),
-                }
-            } else {
-                Resource::parse(row, length, u32le(&head, 20)?, flags >> 16)?
-            };
-            if r.offset < pos + len && r.offset + r.packed > pos {
-                return Err(Invalid);
-            }
-            r.offset += base;
-            if row[7] & 2 != 0 {
-                if index != 0 || images.len() >= count {
+        // Blob offsets are relative to the concatenated uncompressed resources
+        // of this contiguous solid run. Descriptors can follow their blobs.
+        for run in table
+            .as_chunks::<50>()
+            .0
+            .chunk_by(|a, b| (a[7] == 16) == (b[7] == 16))
+        {
+            let descriptor =
+                |row: &&[u8; 50]| row[7] == 16 && row[16..24] == (1u64 << 32).to_le_bytes();
+            let mut packs = BTreeMap::new();
+            let mut logical = 0u64;
+            for row in run
+                .iter()
+                .filter(descriptor)
+                .chain(run.iter().filter(|row| !descriptor(row)))
+            {
+                reader.check()?;
+                if u16le(row, 24)? as usize != index + 1 {
                     return Err(Invalid);
                 }
-                images.push(r);
-            } else if blobs.insert(r.hash, r).is_some() {
-                return Err(Invalid);
+                let mut r = if row[7] == 16 {
+                    let n = u64le(row, 0)? & 0xff_ffff_ffff_ffff;
+                    let p = u64le(row, 8)?;
+                    match u64le(row, 16)? {
+                        0x1_0000_0000 => {
+                            if p < 208
+                                || n < 20
+                                || p.checked_add(n).is_none_or(|e| e > length)
+                                || p < pos + len && p + n > pos
+                            {
+                                return Err(Invalid);
+                            }
+                            let h = reader.read_at(base + p, 16)?;
+                            let chunk = u32le(&h, 8)?;
+                            if u32le(&h, 12)? != 3
+                                || !chunk.is_power_of_two()
+                                || !(4096..=67108864).contains(&chunk)
+                            {
+                                return Err(Unsupported);
+                            }
+                            let size = u64le(&h, 0)?;
+                            let count = size.div_ceil(chunk as u64);
+                            if count == 0 || count > 262144 || 16 + 4 * count > n {
+                                return Err(Limit);
+                            }
+                            tables = tables.checked_sub(8 * (count + 1) + 128).ok_or(Limit)?;
+                            let table = reader.read_at(base + p + 16, 4 * count as usize)?;
+                            let mut at = base + p + 16 + count * 4;
+                            let mut offsets = vec![at];
+                            for i in 0..count {
+                                let bytes = u32le(&table, 4 * i as usize)? as u64;
+                                if bytes == 0 || bytes > (chunk as u64).min(size - i * chunk as u64)
+                                {
+                                    return Err(Invalid);
+                                }
+                                at = at.checked_add(bytes).ok_or(Invalid)?;
+                                offsets.push(at);
+                            }
+                            if at != base + p + n {
+                                return Err(Invalid);
+                            }
+                            packs.insert(logical, (p, n, chunk, Arc::new(Solid { size, offsets })));
+                            logical = logical.checked_add(size).ok_or(Invalid)?;
+                            continue;
+                        }
+                        0 => {
+                            let (&start, pack) = packs.range(..=p).next_back().ok_or(Invalid)?;
+                            let (offset, packed, chunk, solid) = pack.clone();
+                            let p = p - start;
+                            if n == 0 || p.checked_add(n).is_none_or(|e| e > solid.size) {
+                                return Err(Invalid);
+                            }
+                            Resource {
+                                offset,
+                                packed,
+                                size: n,
+                                method: 8,
+                                chunk,
+                                hash: span(row, 30, 20)?.try_into().unwrap(),
+                                solid: Some((p, solid)),
+                            }
+                        }
+                        _ => return Err(Unsupported),
+                    }
+                } else {
+                    Resource::parse(row, length, u32le(&head, 20)?, flags >> 16)?
+                };
+                if r.offset < pos + len && r.offset + r.packed > pos {
+                    return Err(Invalid);
+                }
+                r.offset += base;
+                if row[7] & 2 != 0 {
+                    if index != 0 || images.len() >= count {
+                        return Err(Invalid);
+                    }
+                    images.push(r);
+                } else if blobs.insert(r.hash, r).is_some() {
+                    return Err(Invalid);
+                }
             }
         }
         base += length;

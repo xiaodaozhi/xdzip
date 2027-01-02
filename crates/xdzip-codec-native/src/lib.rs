@@ -858,6 +858,46 @@ impl PayloadCodec for NativeCodec {
         }))
     }
 }
+fn check_image_row(
+    fields: &mut Fields<'_>,
+    index: u64,
+    count: usize,
+    entry: &Entry,
+) -> Result<(), Fault> {
+    let flags = u8::from(entry.directory)
+        | (u8::from(entry.encrypted) << 1)
+        | (u8::from(entry.link) << 2)
+        | (u8::from(entry.warning) << 3);
+    let limit = ScanLimits::for_catalog(entry.format);
+    if fields.u64()? != ((count as u64) << 32) | index
+        || fields.byte()? != flags
+        || fields.u64()? != entry.size
+        || fields.u64()? != entry.packed_size
+        || fields.u32()? != entry.modified_dos
+        || fields.u32()? != u32::from(entry.method)
+        || fields.bytes(limit.name_bytes)? != entry.raw_name
+        || fields.bytes(128)?
+            != entry
+                .details
+                .encryption
+                .as_deref()
+                .unwrap_or_default()
+                .as_bytes()
+        || !fields.bytes(32)?.is_empty()
+        || entry.details.crc.is_some()
+        || fields.bytes(128)?
+            != entry
+                .details
+                .attributes
+                .as_deref()
+                .unwrap_or_default()
+                .as_bytes()
+        || fields.bytes(u16::MAX as usize)? != entry.details.comment
+    {
+        return Err(Fault::Invalid);
+    }
+    fields.end()
+}
 impl PayloadReader for NativeReader<'_> {
     fn decode(
         &mut self,
@@ -879,62 +919,42 @@ impl PayloadReader for NativeReader<'_> {
             .get()
             .checked_sub(1)
             .ok_or(DecodeError::Integrity)?;
-        // Re-read only the owning image page, then match the exact physical
-        // record before accepting bytes. A page switch also ends a decode batch.
+        // Use the session map to locate the owning page, then have the decode
+        // worker revalidate its exact record. Never scan and transfer a second
+        // copy of an entire page merely to compare one selected file.
+        let image = matches!(
+            self.codec.format,
+            Format::Gho | Format::Vhd | Format::Vhdx | Format::Wim
+        );
         let mut request = None;
         let mut index = index;
-        if !self.source.wim_pages().is_empty() {
-            let page = self
-                .source
-                .wim_pages()
-                .iter()
-                .find(|p| (p.start..p.start + p.count).contains(&(index as usize)))
-                .copied()
+        let pages = self.source.wim_pages();
+        if !pages.is_empty() {
+            let slot = pages.partition_point(|p| p.start <= index as usize);
+            let page = *pages
+                .get(slot.checked_sub(1).ok_or(DecodeError::Integrity)?)
                 .ok_or(DecodeError::Integrity)?;
+            index -= page.start as u64;
+            if !image || index >= page.count as u64 || entry.format != self.codec.format {
+                return Err(DecodeError::Integrity);
+            }
             request = Some(page.request);
             if self.page != Some(page) {
                 self.worker = None;
                 self.last_index = None;
-                self.page = None;
-                self.snapshot.clear();
-                let mut rows = self
-                    .codec
-                    .scan_request(
-                        self.source,
-                        control,
-                        ScanLimits::for_catalog(self.codec.format),
-                        password.or(self.password.as_deref().map(String::as_str)),
-                        Some(page.request.as_ref().map_or(&[][..], |ids| ids.as_slice())),
-                        0,
-                    )
-                    .map_err(decode_error)?;
-                if rows.len() != page.count {
-                    return Err(DecodeError::Integrity);
-                }
-                for (i, row) in rows.iter_mut().enumerate() {
-                    row.id = ((page.start + i + 1) as u64)
-                        .try_into()
-                        .map_err(|_| DecodeError::Integrity)?;
-                }
-                self.snapshot = rows;
                 self.page = Some(page);
             }
-            index -= page.start as u64;
-        }
-        if self.snapshot.get(index as usize) != Some(entry) {
+        } else if self.snapshot.get(index as usize) != Some(entry) {
             return Err(DecodeError::Integrity);
         }
         if !entry.size_known || entry.link || entry.warning {
             return Err(DecodeError::Unsupported);
         }
-        // WIM resources have strictly positive lengths. The authenticated
-        // metadata page already verified this empty entry and its identity.
-        if self.page.is_some() && self.codec.format == Format::Wim && entry.size == 0 {
-            return control.check().map_err(|_| DecodeError::Cancelled);
-        }
         let password_option = password.or(self.password.as_ref().map(|secret| secret.as_str()));
         let password = password_option.unwrap_or("");
-        let continued = self.last_index.is_some_and(|last| last < index)
+        // An image worker owns an immutable random-access page. Other
+        // backends retain their forward-only continuation contract.
+        let continued = self.last_index.is_some_and(|last| image || last < index)
             && self.worker_password.as_str() == password
             && self.worker_has_password == password_option.is_some();
         self.last_index = None;
@@ -973,6 +993,8 @@ impl PayloadReader for NativeReader<'_> {
             self.worker_has_password = password_option.is_some();
             Worker::start(&request, control).map_err(decode_error)?
         };
+        let mut verified = !image;
+        let count = self.page.map_or(self.snapshot.len(), |page| page.count);
         let mut written = 0u64;
         loop {
             let frame = worker.next(control).map_err(decode_error)?;
@@ -986,6 +1008,19 @@ impl PayloadReader for NativeReader<'_> {
                     control,
                 )
                 .map_err(decode_error)?,
+                protocol::ROW if !verified => {
+                    check_image_row(&mut fields, index, count, entry).map_err(decode_error)?;
+                    worker
+                        .send(protocol::ACK, &[], control)
+                        .map_err(decode_error)?;
+                    verified = true;
+                }
+                protocol::ERROR => {
+                    return Err(decode_error(Fault::from_wire(
+                        fields.byte().map_err(decode_error)?,
+                    )));
+                }
+                _ if !verified => return Err(DecodeError::Integrity),
                 kind @ (protocol::DATA | protocol::PRECHARGED_DATA) => {
                     self.credit.data(
                         self.codec.format,
@@ -1013,11 +1048,6 @@ impl PayloadReader for NativeReader<'_> {
                     worker
                         .send(protocol::ACK, &[], control)
                         .map_err(decode_error)?;
-                }
-                protocol::ERROR => {
-                    return Err(decode_error(Fault::from_wire(
-                        fields.byte().map_err(decode_error)?,
-                    )));
                 }
                 protocol::ENTRY_DONE => {
                     if fields.u64().map_err(decode_error)? != index || written != entry.size {

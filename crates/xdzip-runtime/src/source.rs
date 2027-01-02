@@ -99,6 +99,78 @@ pub(crate) fn open_companion(directory: &VolumeDirectory, path: &Path) -> Result
         })
 }
 
+pub(crate) fn ghost_number(stem: &str, name: &str) -> Option<usize> {
+    let digits = name.strip_suffix(".ghs")?.strip_prefix(stem)?;
+    if stem.is_empty()
+        || (digits.len() != 3 && digits.len() != 8usize.saturating_sub(stem.len()))
+        || !digits.bytes().all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    digits.parse().ok()
+}
+
+// Only an explicit list starting with this very primary may authorize
+// out-of-directory volumes. Never follow paths stored in the image.
+fn image_override(path: &Path, ext: &str) -> Result<Option<Vec<PathBuf>>, ScanError> {
+    let Some(spec) = std::env::var_os("XDZIP_IMAGE_PARTS") else {
+        return Ok(None);
+    };
+    let paths: Vec<_> = std::env::split_paths(&spec).take(1025).collect();
+    if paths.first().map(PathBuf::as_path) != Some(path) {
+        return Ok(None);
+    }
+    if paths.len() < 2
+        || paths.len() > 1024
+        || paths.iter().enumerate().any(|(i, p)| {
+            let suffix = if i > 0 && ext == "gho" { "ghs" } else { ext };
+            !p.is_absolute()
+                || !p
+                    .extension()
+                    .is_some_and(|s| s.eq_ignore_ascii_case(suffix))
+        })
+    {
+        return Err(ScanError::Invalid);
+    }
+    Ok(Some(paths))
+}
+
+fn image_parts(
+    dir: &VolumeDirectory,
+    paths: Vec<PathBuf>,
+    selected: &str,
+    version: &SourceVersion,
+    control: &xdzip_codec_api::Cancellation,
+) -> Result<Vec<Part>, ScanError> {
+    if paths.iter().all(|p| p.parent() == Some(dir.path())) {
+        return admit_parts(dir, paths, selected, version, control);
+    }
+    let mut parts = Vec::new();
+    let mut start = 0u64;
+    for (i, path) in paths.into_iter().enumerate() {
+        control.check()?;
+        let held = if i == 0 {
+            None
+        } else {
+            Some(Arc::new(
+                VolumeDirectory::open(&path).map_err(|_| ScanError::MissingVolume)?,
+            ))
+        };
+        let stamp = SourceVersion::read(&open_companion(held.as_deref().unwrap_or(dir), &path)?)?;
+        if i == 0 && &stamp != version {
+            return Err(ScanError::SourceChanged);
+        }
+        if stamp.length == 0 || parts.iter().any(|p: &Part| p.version.same_identity(&stamp)) {
+            return Err(ScanError::Invalid);
+        }
+        let mut part = Part::whole(path, stamp, start);
+        part.external = held;
+        start = start.checked_add(part.length).ok_or(ScanError::Limit)?;
+        parts.push(part);
+    }
+    Ok(parts)
+}
+
 fn admit_parts(
     directory: &VolumeDirectory,
     paths: Vec<PathBuf>,
@@ -284,53 +356,77 @@ impl Source {
         } else {
             false
         };
+        let continuation = magic[..3] == [254, 239, 9] && lower.ends_with(".ghs");
         if !complete_ghost
-            && magic[..3] == [254, 239, 1]
-            && lower.ends_with(".gho")
-            && let Some(dir) = directory.as_ref()
+            && (continuation || (magic[..3] == [254, 239, 1] && lower.ends_with(".gho")))
         {
-            let mut first = [0u8; 8];
-            file.read_exact(&mut first)
-                .map_err(|_| ScanError::Invalid)?;
-            file.rewind().map_err(|_| ScanError::Io)?;
-            let stem = &filename[..filename.len() - 4];
-            let mut names = std::collections::BTreeMap::new();
-            for (i, name) in dir.names().map_err(|_| ScanError::Io)?.enumerate() {
-                if i >= 100_000 {
+            let dir = directory.as_ref().ok_or(ScanError::MissingVolume)?;
+            let manual = image_override(path, "gho")?;
+            let paths = if let Some(paths) = manual {
+                paths
+            } else {
+                let mut files = Vec::new();
+                let mut primary = None;
+                for (i, name) in dir.names().map_err(|_| ScanError::Io)?.enumerate() {
+                    if i >= 100_000 {
+                        return Err(ScanError::Limit);
+                    }
+                    control.check()?;
+                    let item = name.map_err(|_| ScanError::Io)?;
+                    let Some(name) = item.to_str() else { continue };
+                    let key = name.to_ascii_lowercase();
+                    if let Some(stem) = key.strip_suffix(".gho")
+                        && (if continuation {
+                            ghost_number(stem, &lower).is_some()
+                        } else {
+                            key == lower
+                        })
+                        && primary
+                            .replace((stem.to_owned(), dir.path().join(&item)))
+                            .is_some()
+                    {
+                        return Err(ScanError::Invalid);
+                    }
+                    if key.ends_with(".ghs") {
+                        files.push((key, item));
+                    }
+                }
+                let (stem, first) = primary.ok_or(ScanError::MissingVolume)?;
+                let mut names = std::collections::BTreeMap::new();
+                for (key, name) in files {
+                    if let Some(n) = ghost_number(&stem, &key)
+                        && (n == 0 || names.insert(n, dir.path().join(name)).is_some())
+                    {
+                        return Err(ScanError::Invalid);
+                    }
+                }
+                if names.len() >= 1024 {
                     return Err(ScanError::Limit);
                 }
-                control.check()?;
-                let name = name.map_err(|_| ScanError::Io)?;
-                let Some(s) = name.to_str() else { continue };
-                let s = s.to_ascii_lowercase();
-                let Some(number) = s
-                    .strip_suffix(".ghs")
-                    .and_then(|s| s.strip_prefix(&lower[..stem.len()]))
-                else {
-                    continue;
-                };
-                if number.is_empty()
-                    || (number.len() != 3 && number.len() != 8usize.saturating_sub(stem.len()))
-                    || number.len() > 8
-                    || !number.bytes().all(|b| b.is_ascii_digit())
+                if !names.is_empty() && names.last_key_value().map(|(&n, _)| n) != Some(names.len())
                 {
-                    continue;
-                }
-                let n = number.parse::<usize>().map_err(|_| ScanError::Invalid)?;
-                if n == 0 || names.insert(n, dir.path().join(name)).is_some() {
-                    return Err(ScanError::Invalid);
-                }
-            }
-            if !names.is_empty() {
-                if names.last_key_value().map(|(&n, _)| n) != Some(names.len()) {
                     return Err(ScanError::MissingVolume);
                 }
-                let mut paths = vec![dir.path().join(filename)];
+                let mut paths = vec![first];
                 paths.extend(names.into_values());
-                let mut parts = admit_parts(dir, paths, filename, &version, control)?;
+                paths
+            };
+            if paths.len() > 1 {
+                let mut parts = image_parts(dir, paths, filename, &version, control)?;
+                let mut first = [0u8; 8];
+                let mut head = open_companion(dir, &parts[0].path)?;
+                if SourceVersion::read(&head)? != parts[0].version {
+                    return Err(ScanError::SourceChanged);
+                }
+                head.read_exact(&mut first)
+                    .map_err(|_| ScanError::Invalid)?;
+                if first[..3] != [254, 239, 1] {
+                    return Err(ScanError::Invalid);
+                }
                 let mut end = parts[0].length;
                 for (index, part) in parts[1..].iter_mut().enumerate() {
-                    let mut other = open_companion(dir, &part.path)?;
+                    let mut other =
+                        open_companion(part.external.as_deref().unwrap_or(dir), &part.path)?;
                     if SourceVersion::read(&other)? != part.version {
                         return Err(ScanError::SourceChanged);
                     }
@@ -361,6 +457,8 @@ impl Source {
                 let source = Self::split_source(parts, name, directory.ok_or(ScanError::Io)?);
                 source.validate()?;
                 return Ok(source);
+            } else if continuation {
+                return Err(ScanError::MissingVolume);
             }
         }
         // A locator embedded in an image never authorizes another pathname.
@@ -569,30 +667,42 @@ impl Source {
                     if base.is_empty() {
                         return Err(ScanError::Invalid);
                     }
-                    let mut names = std::collections::HashMap::new();
-                    for (i, item) in dir.names().map_err(|_| ScanError::Io)?.enumerate() {
-                        control.check()?;
-                        if i >= 100_000 {
-                            return Err(ScanError::Limit);
+                    let paths = if let Some(list) = image_override(path, "swm")? {
+                        if list.len() != usize::from(count) {
+                            return Err(ScanError::MissingVolume);
                         }
-                        let item = item.map_err(|_| ScanError::Io)?;
-                        if let Some(name) = item.to_str()
-                            && name.to_ascii_lowercase().ends_with(".swm")
-                        {
-                            let key = name.to_ascii_lowercase();
-                            if names.insert(key, dir.path().join(item)).is_some() {
-                                return Err(ScanError::Invalid);
+                        list
+                    } else {
+                        let mut names = std::collections::HashMap::new();
+                        for (i, item) in dir.names().map_err(|_| ScanError::Io)?.enumerate() {
+                            control.check()?;
+                            if i >= 100_000 {
+                                return Err(ScanError::Limit);
+                            }
+                            let item = item.map_err(|_| ScanError::Io)?;
+                            if let Some(name) = item.to_str()
+                                && name.to_ascii_lowercase().ends_with(".swm")
+                            {
+                                let key = name.to_ascii_lowercase();
+                                if names.insert(key, dir.path().join(item)).is_some() {
+                                    return Err(ScanError::Invalid);
+                                }
                             }
                         }
-                    }
-                    let mut paths = vec![];
-                    for n in 1..=count {
-                        let suffix = if n == 1 { String::new() } else { n.to_string() };
-                        let path = names
-                            .remove(&format!("{base}{suffix}.swm").to_ascii_lowercase())
-                            .ok_or(ScanError::MissingVolume)?;
+                        let mut paths = vec![];
+                        for n in 1..=count {
+                            let suffix = if n == 1 { String::new() } else { n.to_string() };
+                            let path = names
+                                .remove(&format!("{base}{suffix}.swm").to_ascii_lowercase())
+                                .ok_or(ScanError::MissingVolume)?;
+                            paths.push(path);
+                        }
+                        paths
+                    };
+                    let parts = image_parts(&dir, paths, filename, &version, control)?;
+                    for (part, n) in parts.iter().zip(1..=count) {
                         let mut other = [0u8; 44];
-                        open_companion(&dir, &path)?
+                        open_companion(part.external.as_deref().unwrap_or(&dir), &part.path)?
                             .read_exact(&mut other)
                             .map_err(|_| ScanError::Invalid)?;
                         if other[..40] != header[..40]
@@ -601,14 +711,9 @@ impl Source {
                         {
                             return Err(ScanError::Invalid);
                         }
-                        paths.push(path);
                     }
-                    let name = paths[0].clone();
-                    let source = Self::split_source(
-                        admit_parts(&dir, paths, filename, &version, control)?,
-                        name,
-                        dir,
-                    );
+                    let name = parts[0].path.clone();
+                    let source = Self::split_source(parts, name, dir);
                     source.validate()?;
                     return Ok(source);
                 }
@@ -1317,7 +1422,8 @@ mod tests {
         ));
         g[512] = 21;
         std::fs::write(root.join("test001.ghs"), g).unwrap();
-        let mut ghost = Source::open(&primary, &cancel).unwrap();
+        let mut ghost = Source::open(&root.join("test002.ghs"), &cancel).unwrap();
+        assert!(ghost.name.ends_with("test.gho"));
         ghost.seek(SeekFrom::Start(512)).unwrap();
         let mut tail = vec![];
         ghost.read_to_end(&mut tail).unwrap();

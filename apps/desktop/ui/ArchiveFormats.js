@@ -459,6 +459,7 @@ var formatGroups = [
             ".vhd",
             ".vhdx",
             ".gho",
+            ".ghs",
             ".msi",
             ".iso",
             ".udf"

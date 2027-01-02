@@ -1257,6 +1257,7 @@ pub(super) static DESCRIPTORS: &[FormatDescriptor] = &[
         check_kind: "structure_and_readability",
         extensions: &[
             ".gho",
+            ".ghs",
         ],
         worker_id: Some(14),
     },
@@ -1453,6 +1454,7 @@ pub(super) static DROP_SUFFIXES: &[&str] = &[
     ".vhd",
     ".vhdx",
     ".gho",
+    ".ghs",
     ".msi",
     ".iso",
     ".udf",

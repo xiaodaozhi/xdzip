@@ -14,7 +14,7 @@ Linux/macOS 去掉 `.exe`。默认选择完整清单。`--profile worker` 选择
 
 验证带密码的双分区 Ghost 样本时，将 `XDZIP_TEST_GHO` 指向 FAT 和 NTFS 双分区首卷，将 `XDZIP_TEST_GHO_PASSWORD_FILE` 指向只包含授权测试口令的私有文件。执行 `native_backend_tests::disk_interactive_preserves_partition_and_directory_ids`。口令和样本不得提交。
 
-验证原版大单卷时，将 `XDZIP_TEST_LARGE_GHO` 指向独立的 Ghost 镜像，运行 `native_backend_tests::disk_interactive_preserves_partition_and_directory_ids`。已校验的文件内容须超过 4 GiB，且不能跳过文件。镜像头和填充不计入有效载荷。
+验证原版大单卷时，将 `XDZIP_TEST_LARGE_GHO` 指向独立的 Ghost 镜像，运行 `native_backend_tests::disk_interactive_preserves_partition_and_directory_ids`。已校验的文件内容须超过 4 GiB，且不能跳过文件。镜像头和填充不计入有效载荷。若镜像受密码保护，将 `XDZIP_TEST_LARGE_GHO_PASSWORD_FILE` 指向存放授权测试口令的私有文件。
 
 单独验证 ZIP64 时，在上述命令末尾添加 `--offline --case extraction::tests::large_zip_actual_bytes_cancel_disk_failure_and_verified_publication`。入口在本地生成压缩文件。用例检查默认限额拒绝、取消和模拟磁盘写满，再在私有临时目录中完整写入并核对 8,589,934,593 字节。运行前请为解压结果和生成的压缩文件预留足够空间。
 

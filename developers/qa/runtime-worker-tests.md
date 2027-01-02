@@ -14,7 +14,7 @@ Omit `.exe` for Linux/macOS. The default selects the complete inventory. `--prof
 
 For the optional protected two-partition Ghost check, set `XDZIP_TEST_GHO` to the primary FAT/NTFS image and `XDZIP_TEST_GHO_PASSWORD_FILE` to a private file containing its authorized test password. Run the `native_backend_tests::disk_interactive_preserves_partition_and_directory_ids` case. Keep credentials and fixture files out of the repository.
 
-For the optional single-volume check, set `XDZIP_TEST_LARGE_GHO` to a standalone Ghost image and run `native_backend_tests::disk_interactive_preserves_partition_and_directory_ids`. The check counts verified file bytes, excluding container metadata and padding. It requires more than 4 GiB and no skipped files.
+For the optional single-volume check, set `XDZIP_TEST_LARGE_GHO` to a standalone Ghost image and run `native_backend_tests::disk_interactive_preserves_partition_and_directory_ids`. The check counts verified file bytes, excluding container metadata and padding. It requires more than 4 GiB and no skipped files. For a protected image, set `XDZIP_TEST_LARGE_GHO_PASSWORD_FILE` to a private file containing the authorized test password.
 
 To run only the ZIP64 case, append `--offline --case extraction::tests::large_zip_actual_bytes_cancel_disk_failure_and_verified_publication` to the command above. The runner generates the archive locally. The test checks refusal under the default limit, cancellation and a simulated full disk, then writes and verifies all 8,589,934,593 bytes in the private temporary directory. Ensure the output volume has room for the full file and the generated archive before running the test.
 

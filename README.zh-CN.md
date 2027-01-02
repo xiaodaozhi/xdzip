@@ -84,8 +84,8 @@ Microsoft Store 负责该渠道的更新，与 GitHub 独立发布。GitHub 版�
 | AES Crypt（`.aes`） | 0–3 版，打开密码、完整密文 HMAC 和逐版本长度规则 | 不支持 | 不支持 |
 | UU/UUE、XXE | 传统计数行与已准入 begin-base64 封装，包括多成员 | 不支持 | 不支持 |
 | RAR | 支持旧版、RAR5 和 RAR 7 格式扩展，包括密码、固实及分卷 | 不支持 | 不支持 |
-| [WIM](docs/zh-CN/engineering/wim-msi-installer-format-sources.md) | 支持 WIM、SWM 的无压缩、32 KiB 分块 XPRESS 和 LZX，以及 LZMS 和单一 LZMS 固实资源的 ESD。目录可显示映像名称、架构和版本。桌面端先列出映像，选中映像后再加载目录。根目录搜索和整包测试使用分页索引，最多 8,388,608条。大型索引需要私有临时空间。 | 不支持 | 不支持 |
-| VHD, VHDX, GHO | 支持固定、动态和差分 VHD/VHDX 中的 FAT、exFAT、NTFS（含 LZNT1）和正常卸载的 ext2、ext3 和 ext4。实验性支持 GHO/GHS 扇区流。支持 Ghost 11.5.1 单分区和多分区中的 FAT 和 NTFS 文件记录，包括无压缩、快速压缩、高压缩和 GHS 分卷。 输入正确密码即可直接读取支持的 Ghost 11.5.1 FAT 和 NTFS 文件记录及 GHS 分卷，无需安装 Ghost、WSL2 或生成中间 VHD。 | 不支持 | 不支持 |
+| [WIM](docs/zh-CN/engineering/wim-msi-installer-format-sources.md) | 支持 WIM、SWM 的无压缩、32 KiB 分块 XPRESS 和 LZX，以及 LZMS 和一个或多个 LZMS 固实资源的 ESD。目录可显示映像名称、架构和版本。桌面端先列出映像，选中映像后再加载目录。根目录搜索和整包测试使用分页索引，最多 8,388,608条。大型索引需要私有临时空间。 | 不支持 | 不支持 |
+| VHD, VHDX, GHO | 支持固定、动态和差分 VHD/VHDX 中的 FAT、exFAT、NTFS（含 LZNT1）和正常卸载的 ext2、ext3 和 ext4。实验性支持 GHO/GHS 扇区流。支持 Ghost 11.5.1 单分区和多分区中的 FAT 和 NTFS 文件记录，包括无压缩、快速压缩、高压缩和 GHS 分卷。 输入正确密码即可直接读取支持的 Ghost 11.5.1 FAT 和 NTFS 文件记录及 GHS 分卷，无需安装 Ghost、WSL2 或生成中间 VHD。也可读取已验证布局的 Norton Ghost 2003 未加密 NTFS 文件记录。 | 不支持 | 不支持 |
 | CAB | 支持 Store、MSZip、Quantum、LZX 和同目录分卷 | 不支持 | 不支持 |
 | ISO | 支持 ISO9660、Joliet 和 Rock Ridge | ISO9660 + Joliet 数据映像 | [XDZip ISO9660/Joliet](docs/zh-CN/engineering/iso-creation.md) |
 | UDF | 支持 UDF | UDF 1.02 | 不支持 |

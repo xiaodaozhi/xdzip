@@ -9,13 +9,15 @@ This page describes technical references, licensing restrictions, and requiremen
 - Reference implementation: `ebiggers/wimlib`, commit `cd5e231c348c255ae5088873b5a66ee0eb96fa07`.
 - The repository offers GPLv3+ for the project and a conditional LGPL-2.1+ choice for the library portion. The LGPL choice is conditional on third-party dependencies such as `libntfs-3g` not forcing GPL terms.
 
-WIM and SWM, Store, 32 KiB XPRESS/LZX, LZMS and single solid LZMS packs in ESD. Image labels can include name, architecture and version. The desktop lists images first and loads directories on selection. Root search and verification use a paged index of up to 8,388,608 entries. Large indexes require private temporary storage.
+WIM and SWM, Store, 32 KiB XPRESS/LZX, LZMS and one or more solid LZMS packs in ESD. Image labels can include name, architecture and version. The desktop lists images first and loads directories on selection. Root search and verification use a paged index of up to 8,388,608 entries. Large indexes require private temporary storage.
 
 **VHD, VHDX, GHO**
 
-Fixed, dynamic and differencing VHD/VHDX with FAT, exFAT, NTFS (including LZNT1) or clean ext2, ext3 or ext4. Experimental GHO/GHS sector streams. Reads FAT and NTFS records in single and multi-partition dumps in stored, fast and high-compression Ghost 11.5.1 images, including numbered GHS spans.
+Fixed, dynamic and differencing VHD/VHDX with FAT, exFAT, NTFS (including LZNT1) or clean ext2, ext3 or ext4. Experimental GHO/GHS sector streams. Reads FAT and NTFS records in single and multi-partition dumps in stored, fast and high-compression Ghost 11.5.1 images, including numbered GHS spans. The reader also supports unencrypted NTFS file records in the tested Norton Ghost 2003 layout.
 
 Open the first `disk.gho` beside `disk001.ghs` or `disk0001.ghs`. FAT short names prefer GBK and fall back to CP437. The attributes column shows image details. For differencing disks, use `disk.parent.vhdx` or set `XDZIP_VHD_PARENT` to a file name in the same folder. Otherwise XDZip checks up to 1024 siblings for a unique matching ID. VHD follows the same rules. Chains are limited to 1024 layers. VHDX replay can extend the in-memory view only. Diagnostics can select an external parent by absolute path. Automatic lookup stays local and every ID must match. Use `XDZIP_VHD_PARENTS` for a list in chain order separated by the system path separator. VHD and VHDX load directories on demand. A damaged filesystem may leave other partitions readable. Test the whole image to check all partitions.
+
+You can also open a numbered GHS or SWM part next to its primary. To supply renamed parts or parts in other folders, set `XDZIP_IMAGE_PARTS` to all absolute paths in order, separated by the system path list separator. Open the first path. The reader checks the headers and order again. The Attributes column shows available volume labels and parent counts. Individually damaged FAT or NTFS entries may show warnings while healthy files remain readable. For supported Ghost NTFS records with named streams, verification covers all allocated streams and extraction writes only the unnamed stream.
 
 Enter the correct password to read supported Ghost 11.5.1 FAT and NTFS file records and numbered GHS parts directly. No Ghost installation, WSL2 or intermediate VHD is needed.
 

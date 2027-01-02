@@ -180,6 +180,11 @@ struct Payload<'a> {
 /// Request-scoped decoder. Physical IDs cannot be supplied by another request.
 pub struct IndexedPayload<'a>(Payload<'a>);
 impl IndexedPayload<'_> {
+    /// Recheck identity against the same immutable page used for decoding.
+    pub fn indexed_entry(&self, index: usize) -> Option<(&Entry, usize)> {
+        let records = &self.0.index.records;
+        Some((&records.get(index)?.entry, records.len()))
+    }
     /// Decode the complete physical record selected by the host.
     pub fn decode_index(
         &mut self,
@@ -326,6 +331,11 @@ impl PayloadReader for Payload<'_> {
                     total += data.len() as u64;
                     continue;
                 }
+                Extent::GhostRun(run) => {
+                    run.decode(&mut self.reader, &mut crc, &mut self.work, sink)?;
+                    total = total.checked_add(run.len).ok_or(DecodeError::Limit)?;
+                    continue;
+                }
                 Extent::Ghost(piece) => {
                     self.work = self.work.checked_sub(32768).ok_or(DecodeError::Limit)?;
                     let data = piece
@@ -352,7 +362,10 @@ impl PayloadReader for Payload<'_> {
                     return Err(DecodeError::Limit);
                 }
                 match extent {
-                    Extent::Ntfs(_) | Extent::Ghost(_) | Extent::Resource(_) => {
+                    Extent::Ntfs(_)
+                    | Extent::Ghost(_)
+                    | Extent::GhostRun(_)
+                    | Extent::Resource(_) => {
                         return Err(DecodeError::Integrity);
                     }
                     Extent::Data { offset, .. } => self

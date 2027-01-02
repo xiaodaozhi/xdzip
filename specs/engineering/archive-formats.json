@@ -515,7 +515,8 @@
       "read_encryption": ["ghost-password"], "write_encryption": [], "read_volumes": ["ghs"], "write_volumes": [],
       "creation_suffixes": [], "shell_mime_types": [],
       "extensions": [
-        {"suffix": ".gho", "drop": true, "shell": false, "windows_icon": null, "macos_icon": null}
+        {"suffix": ".gho", "drop": true, "shell": false, "windows_icon": null, "macos_icon": null},
+        {"suffix": ".ghs", "drop": true, "shell": false, "windows_icon": null, "macos_icon": null}
       ]
     },
     {

@@ -13,6 +13,7 @@ pub(crate) enum Extent {
     Resource(crate::wim::Resource),
     Ntfs(crate::disk::lznt::Unit),
     Ghost(crate::disk::ghost::Piece),
+    GhostRun(crate::disk::ghost::Run),
 }
 
 pub(crate) struct Node {
@@ -382,6 +383,7 @@ impl IndexBuilder<'_> {
             let length = match extent {
                 Extent::Ntfs(u) => u.len as u64,
                 Extent::Ghost(g) => g.len as u64,
+                Extent::GhostRun(run) => run.len,
                 Extent::Resource(r) => r.size,
                 Extent::Data { length, .. } | Extent::Zero { length } => *length,
                 Extent::Inline(bytes) => {

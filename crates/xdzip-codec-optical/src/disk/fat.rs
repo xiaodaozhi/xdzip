@@ -200,28 +200,39 @@ pub(super) fn scan(
                         };
                     let size = u32le(row, 28)? as u64;
                     let mut extents = vec![];
+                    // An impossible starting cluster cannot alias any valid data.
+                    // Keep this entry visible, but do not follow it. Chain loops
+                    // and cross-links still invalidate the allocation graph.
+                    let mut damaged =
+                        (dir || size != 0) && !(2..fat.count.saturating_add(2)).contains(&cluster);
                     if dir {
                         name.push('/');
-                        todo.push_back((name.clone(), cluster, depth + 1));
-                    } else if size > 0 {
+                        if !damaged {
+                            todo.push_back((name.clone(), cluster, depth + 1));
+                        }
+                    } else if size > 0 && !damaged {
                         let mut left = size;
                         for (p, n) in fat.chain(cluster, size)? {
                             extents.extend(v.extents(p, n.min(left))?);
                             left = left.saturating_sub(n);
                         }
                         if left != 0 {
-                            return Err(Invalid);
+                            extents.clear();
+                            damaged = true;
                         }
                     }
                     out.push(Node {
                         name: name.into_bytes(),
                         directory: dir,
                         link: false,
-                        special: false,
-                        size,
+                        special: damaged,
+                        size: if dir { 0 } else { size },
                         extents,
                         modified_dos: u32le(row, 22)?,
                     })?;
+                    if damaged {
+                        out.describe("FAT / Damaged".into())?;
+                    }
                 }
             }
         }

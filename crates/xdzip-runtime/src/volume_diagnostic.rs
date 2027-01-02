@@ -7,6 +7,8 @@ use xdzip_io::VolumeDirectory;
 
 enum Group<'a> {
     Numeric(&'a str),
+    Ghost(&'a str, usize),
+    Swm(&'a str, usize),
     Zip(&'a str),
     Rar(&'a str, usize),
     Legacy(&'a str),
@@ -30,6 +32,49 @@ impl<'a> Group<'a> {
             return Some(Self::Numeric(base));
         }
         let (base, ext) = name.rsplit_once('.')?;
+        if ext == "gho" && !base.is_empty() {
+            return Some(Self::Ghost(base, 3));
+        }
+        if ext == "ghs" {
+            let mut found = None;
+            for width in 1..=7 {
+                let Some(stem) = base.get(..base.len().saturating_sub(width)) else {
+                    continue;
+                };
+                if crate::source::ghost_number(stem, name).is_some()
+                    && dir.open_part(format!("{stem}.gho").as_ref()).is_ok()
+                    && found.replace(Self::Ghost(stem, width)).is_some()
+                {
+                    return None;
+                }
+            }
+            return found.or_else(|| {
+                base.get(..base.len().checked_sub(3)?)
+                    .filter(|s| !s.is_empty())
+                    .map(|s| Self::Ghost(s, 3))
+            });
+        }
+        if ext == "swm" {
+            let mut h = [0u8; 44];
+            dir.open_part(selected.as_ref())
+                .ok()?
+                .read_exact(&mut h)
+                .ok()?;
+            let index = u16::from_le_bytes([h[40], h[41]]);
+            let count = u16::from_le_bytes([h[42], h[43]]);
+            if &h[..8] != b"MSWIM\0\0\0"
+                || !(2..=1024).contains(&count)
+                || !(1..=count).contains(&index)
+            {
+                return None;
+            }
+            let stem = if index == 1 {
+                base
+            } else {
+                base.strip_suffix(&index.to_string())?
+            };
+            return (!stem.is_empty()).then_some(Self::Swm(stem, count as usize));
+        }
         if ext == "rar" {
             if let Some((prefix, n)) = base.rsplit_once(".part")
                 && number(n).is_some()
@@ -55,6 +100,21 @@ impl<'a> Group<'a> {
     }
     fn index(&self, name: &str) -> Option<usize> {
         match self {
+            Self::Ghost(base, _) => {
+                if name.strip_suffix(".gho") == Some(*base) {
+                    Some(1)
+                } else {
+                    crate::source::ghost_number(base, name)?.checked_add(1)
+                }
+            }
+            Self::Swm(base, _) => {
+                let suffix = name.strip_suffix(".swm")?.strip_prefix(base)?;
+                if suffix.is_empty() {
+                    Some(1)
+                } else {
+                    number(suffix)
+                }
+            }
             Self::Numeric(base) => number(name.strip_prefix(base)?.strip_prefix('.')?),
             Self::Zip(base) => number(name.strip_prefix(base)?.strip_prefix(".z")?),
             Self::Rar(base, _) => number(
@@ -74,6 +134,10 @@ impl<'a> Group<'a> {
     }
     fn expected(&self, i: usize) -> String {
         match self {
+            Self::Ghost(base, _) if i == 1 => format!("{base}.gho"),
+            Self::Ghost(base, width) => format!("{base}{:0width$}.ghs", i - 1),
+            Self::Swm(base, _) if i == 1 => format!("{base}.swm"),
+            Self::Swm(base, _) => format!("{base}{i}.swm"),
             Self::Numeric(base) => format!("{base}.{i:03}"),
             Self::Zip(base) => format!("{base}.z{i:02}"),
             Self::Rar(base, width) => format!("{base}.part{i:0width$}.rar"),
@@ -113,7 +177,11 @@ fn numbered(
     let mut parts = BTreeMap::<usize, Vec<&str>>::new();
     let mut tails = Vec::new();
     let mut extras = Vec::new();
-    let mut end = None;
+    let mut end = if let Group::Swm(_, count) = group {
+        Some(count)
+    } else {
+        None
+    };
     let mut count = 0;
     for name in names {
         control.check()?;
@@ -143,6 +211,24 @@ fn numbered(
             .ok()
             .map(|n| n as usize);
     }
+    if matches!(group, Group::Ghost(..))
+        && let Some((last, names)) = parts.last_key_value()
+    {
+        use std::io::{Seek, SeekFrom};
+        if names.len() == 1
+            && let Ok(mut f) = dir.open_part(names[0].as_ref())
+        {
+            let mut tag = [0u8; 10];
+            if f.seek(SeekFrom::End(-34)).is_ok()
+                && f.read_exact(&mut tag).is_ok()
+                && tag == [35, 0, 0, 0, 216, 24, 47, 1, 24, 0]
+            {
+                end = Some(*last);
+            } else if *last < 1024 {
+                extras.push(row(dir, &group.expected(*last + 1), "missing"));
+            }
+        }
+    }
     let last = parts
         .keys()
         .next_back()
@@ -165,7 +251,8 @@ fn numbered(
         if let Some(set) = parts.get(&i) {
             for name in set {
                 let anomaly = set.len() > 1
-                    || !name.eq_ignore_ascii_case(&expected)
+                    || (!matches!(group, Group::Ghost(..))
+                        && !name.eq_ignore_ascii_case(&expected))
                     || end.is_some_and(|n| i > n);
                 let mut entry = row(dir, name, if anomaly { "name" } else { "found" });
                 if entry["state"] == "found"
@@ -322,6 +409,15 @@ pub(crate) fn diagnose(path: &Path, control: &Cancellation) -> Result<Vec<u8>, S
 mod tests {
     use super::*;
     #[test]
+    fn image_names_include_primary_and_numbered_siblings() {
+        let g = Group::Ghost("disk", 4);
+        assert_eq!(g.index("disk0002.ghs"), Some(3));
+        assert_eq!(g.expected(2), "disk0001.ghs");
+        let w = Group::Swm("win", 3);
+        assert_eq!(w.index("win.swm"), Some(1));
+        assert_eq!(w.expected(2), "win2.swm");
+    }
+    #[test]
     fn volume_diagnostic_distinguishes_gaps_and_short_last() {
         let temp = std::env::temp_dir().join(format!("xdzip-volume-diag-{}", std::process::id()));
         std::fs::create_dir(&temp).unwrap();
@@ -354,6 +450,25 @@ mod tests {
         let report = scan("a.zip.001");
         assert_eq!(report["rows"][1]["state"], "size");
         assert_eq!(report["rows"][3]["state"], "name");
+        // A numbered entry point must report the primary as part one and
+        // preserve a hole even if the last volume is present.
+        std::fs::write(temp.join("disk.gho"), b"part").unwrap();
+        let mut last = [0u8; 34];
+        last[..10].copy_from_slice(&[35, 0, 0, 0, 216, 24, 47, 1, 24, 0]);
+        std::fs::write(temp.join("disk0002.ghs"), last).unwrap();
+        let report = scan("disk0002.ghs");
+        assert_eq!(report["rows"][1]["name"], "disk0001.ghs");
+        assert_eq!(report["rows"][1]["state"], "missing");
+        assert_eq!(report["unknown"], false);
+        let mut swm = [0u8; 44];
+        swm[..8].copy_from_slice(b"MSWIM\0\0\0");
+        swm[40] = 2;
+        swm[42] = 3;
+        std::fs::write(temp.join("media2.swm"), swm).unwrap();
+        let report = scan("media2.swm");
+        assert_eq!(report["rows"][0]["name"], "media.swm");
+        assert_eq!(report["rows"][2]["name"], "media3.swm");
+        assert_eq!(report["rows"][2]["state"], "missing");
         std::fs::write(temp.join("ordinary.zip"), b"bad").unwrap();
         assert!(scan("ordinary.zip")["rows"].is_null());
         std::fs::remove_dir_all(temp).unwrap();

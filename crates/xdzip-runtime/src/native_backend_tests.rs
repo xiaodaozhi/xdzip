@@ -1648,6 +1648,53 @@ fn disk_interactive_preserves_partition_and_directory_ids() {
             .values()
             .any(|bytes| bytes == b"sample")
     );
+    {
+        struct Collected(Vec<u8>);
+        impl xdzip_codec_api::payload::DecodedSink for Collected {
+            fn write_chunk(
+                &mut self,
+                bytes: &[u8],
+            ) -> Result<(), xdzip_codec_api::payload::DecodeError> {
+                self.0.extend_from_slice(bytes);
+                Ok(())
+            }
+        }
+        let mut source = tree.source.fork().unwrap();
+        let mut reader = crate::formats::codec(tree.format)
+            .open_payload(&mut source, &tree.rows, &control)
+            .unwrap();
+        let mut collected = Collected(Vec::new());
+        for _ in 0..2 {
+            reader
+                .decode(&tree.rows[2], &mut collected, &control)
+                .unwrap();
+        }
+        assert_eq!(collected.0, b"samplesample");
+    }
+    // The page locator must not allow even the first payload byte out if
+    // the worker disagrees with either the row or the page cardinality.
+    for wrong_count in [false, true] {
+        struct RejectOutput;
+        impl xdzip_codec_api::payload::DecodedSink for RejectOutput {
+            fn write_chunk(
+                &mut self,
+                _: &[u8],
+            ) -> Result<(), xdzip_codec_api::payload::DecodeError> {
+                panic!("stale record exposed payload")
+            }
+        }
+        let mut source = tree.source.fork().unwrap();
+        let mut stale = tree.rows[2].clone();
+        if wrong_count {
+            source.wim_pages.last_mut().unwrap().count += 1;
+        } else {
+            stale.raw_name[0] ^= 1;
+        }
+        let mut reader = crate::formats::codec(tree.format)
+            .open_payload(&mut source, &tree.rows, &control)
+            .unwrap();
+        assert!(reader.decode(&stale, &mut RejectOutput, &control).is_err());
+    }
     if let Some(path) = std::env::var_os("XDZIP_TEST_GHO") {
         // Private fixture only. Never pass a password in the command line or print it.
         let mut tree = if let Some(secret_path) = std::env::var_os("XDZIP_TEST_GHO_PASSWORD_FILE") {
@@ -1681,7 +1728,15 @@ fn disk_interactive_preserves_partition_and_directory_ids() {
     }
     if let Some(path) = std::env::var_os("XDZIP_TEST_LARGE_GHO") {
         let path = PathBuf::from(path);
-        let archive = Archive::open(&path, &Default::default()).unwrap();
+        let password = std::env::var_os("XDZIP_TEST_LARGE_GHO_PASSWORD_FILE").map(|file| {
+            assert!(matches!(
+                Archive::open(&path, &control),
+                Err(ScanError::PasswordRequired)
+            ));
+            let secret = std::fs::read_to_string(file).unwrap();
+            extraction::Password::new(secret.trim_end().into()).unwrap()
+        });
+        let archive = Archive::open_with_password(&path, &control, password).unwrap();
         assert_eq!(archive.format, xdzip_codec_api::Format::Gho);
         assert!(!archive.source.is_split());
         let result = check(&archive, false);

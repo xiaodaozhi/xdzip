@@ -327,16 +327,16 @@ pub(super) fn files(r: &mut ImageReader<'_>, h: &[u8], out: &mut IndexBuilder) -
     {
         return Err(Unsupported);
     }
-    if h[..3] != [254, 239, 1]
-        || !matches!(h[3], 0 | 2..=10)
-        || h[52] != 3
-        || h[64..66] != [1, 1]
-        || h[67] == 0
-        || !h[67].is_multiple_of(2)
-    {
+    if h[..3] != [254, 239, 1] || !matches!(h[3], 0 | 2..=10) {
         return Err(Unsupported);
     }
-    let padding = u64::from(h[67]) * 256;
+    // Norton Ghost 2003 uses fixed four-sector padding on both sides
+    // of file records. The trailer must independently agree below.
+    let padding = match (h[52], h[64], h[65], h[67]) {
+        (10, 1, 0, 0) if r.ghost.is_none() => 2048,
+        (3, 1, 1, n) if n != 0 && n.is_multiple_of(2) => u64::from(n) * 256,
+        _ => return Err(Unsupported),
+    };
     let mut pos = 512 + padding;
     let end = r.len().checked_sub(34).ok_or(Invalid)?;
     let mut trailer = end;
@@ -474,7 +474,7 @@ pub(super) fn files(r: &mut ImageReader<'_>, h: &[u8], out: &mut IndexBuilder) -
         out.window.hide_files = out.window.roots
             || (out.window.selected != 0 && out.window.selected != out.window.ordinal);
         pos = if part[2] == 4 {
-            ntfs_files(r, pos, stop, h[3], out, prefix)?
+            ntfs_files(r, pos, stop, h[3], out, prefix, h[52] == 10)?
         } else {
             fat_files(r, pos, stop, h, out, prefix)?
         };
@@ -765,6 +765,64 @@ impl Stream {
         u64le(&b, 1)
     }
 }
+// Keep only source spans in the catalog. The original volume backs the
+// block index, including encrypted runs. Replay their bounded framing on
+// demand and verify the CRC over allocated bytes, including cluster slack.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct Run {
+    pos: u64,
+    end: u64,
+    method: u8,
+    allocated: u64,
+    pub len: u64,
+}
+impl Run {
+    pub(crate) fn decode(
+        &self,
+        r: &mut ImageReader<'_>,
+        crc: &mut u32,
+        work: &mut u64,
+        sink: &mut dyn xdzip_codec_api::payload::DecodedSink,
+    ) -> std::result::Result<(), xdzip_codec_api::payload::DecodeError> {
+        use xdzip_codec_api::payload::DecodeError;
+        let mut stream = Stream {
+            pos: self.pos,
+            stop: self.end,
+            method: self.method,
+            blocks: 0,
+        };
+        let mut left = self.allocated;
+        let mut emit = self.len;
+        while left != 0 {
+            let n = left.min(BLOCK as u64);
+            *work = work.checked_sub(n).ok_or(DecodeError::Limit)?;
+            let bytes = stream.data(r, n as usize).map_err(crate::decode_error)?;
+            *crc = !checksum(!*crc, &bytes);
+            let count = emit.min(n);
+            if count != 0 {
+                sink.write_chunk(&bytes[..count as usize])?;
+            }
+            emit -= count;
+            left -= n;
+        }
+        if stream.pos != self.end || emit != 0 {
+            return Err(DecodeError::Integrity);
+        }
+        Ok(())
+    }
+}
+// A hard link stores only another (parent, name, key) relation. Keep
+// variable runs in exactly sized slices until their page is published.
+struct FileRecord {
+    directory: bool,
+    link: bool,
+    special: bool,
+    size: u64,
+    modified_dos: u32,
+    extents: Box<[Extent]>,
+    crc: Option<u32>,
+    named: bool,
+}
 fn ntfs_files(
     r: &mut ImageReader<'_>,
     pos: u64,
@@ -772,6 +830,7 @@ fn ntfs_files(
     method: u8,
     out: &mut IndexBuilder,
     prefix: String,
+    legacy: bool,
 ) -> Result<u64> {
     use std::collections::{BTreeMap, BTreeSet};
     let mut s = Stream {
@@ -781,19 +840,26 @@ fn ntfs_files(
         blocks: 0,
     };
     let start = s.command(r)?;
-    if start[..2] != [14, 1] || s.length(r)? != 2048 {
+    let length = if legacy { 864 } else { 2048 };
+    if start[..2] != [14, 1] || s.length(r)? != length {
         return Err(Unsupported);
     }
-    let header = s.data(r, 2048)?;
+    let header = s.data(r, length as usize)?;
     let sum = s.command(r)?;
-    if sum[0] != 10
-        || u64le(&sum, 1)? != u64::from(!checksum(!0, &header))
-        || &header[2..6] != b"GHPR"
-        || u32le(&header, 528)? != 512
-    {
+    if sum[0] != 10 || u64le(&sum, 1)? != u64::from(!checksum(!0, &header)) {
         return Err(Invalid);
     }
-    let boot = &header[532..1044];
+    let boot = if legacy {
+        if header[..4] != [3, 0, 1, 0] || header[612..614] != [85, 170] {
+            return Err(Invalid);
+        }
+        &header[102..614]
+    } else {
+        if &header[2..6] != b"GHPR" || u32le(&header, 528)? != 512 {
+            return Err(Invalid);
+        }
+        &header[532..1044]
+    };
     let cluster = u64::from(u16le(boot, 11)?) * u64::from(boot[13]);
     if &boot[3..11] != b"NTFS    "
         || !(512..=65536).contains(&cluster)
@@ -807,7 +873,9 @@ fn ntfs_files(
     s.method = method;
     let mut nodes = BTreeMap::new();
     let mut children = BTreeMap::<u64, Vec<(String, u64)>>::new();
-    let mut budget = 128usize << 20;
+    // The worker keeps only the namespace and bounded source locators.
+    // The receiving host pages the final catalog into its private index.
+    let mut budget = 352usize << 20;
     let mut root = None;
     while s.pos < stop {
         // A partition may end only between complete records.
@@ -824,11 +892,18 @@ fn ntfs_files(
         if !matches!(length, 512 | 1024 | 2048 | 4096) {
             return Err(Unsupported);
         }
-        let rec = s.data(r, length as usize)?;
+        let mft_block = s.block(r, length as usize)?;
+        let rec = mft_block.decode(r)?;
+        if rec.len() != length as usize {
+            return Err(Invalid);
+        }
         if tag[1] == 8 {
             continue;
         }
-        let mut streams = 0u64;
+        let mut nonresident = 0u64;
+        let mut primary_bytes = 0;
+        let mut primary_runs = 0;
+        let mut only_data = true;
         let mut next_run = None;
         let mut pieces = vec![];
         let mut allocated = 0u64;
@@ -844,7 +919,10 @@ fn ntfs_files(
             // A run ordinal is local to its stream, not a cluster address.
             match cmd[1] {
                 32 | 64 => {
-                    streams += 1;
+                    if cmd[1] == 32 {
+                        nonresident += 1;
+                        only_data &= u32le(&cmd, 2)? == 0x80;
+                    }
                     next_run = (cmd[1] == 32).then_some(0);
                     continue;
                 }
@@ -862,21 +940,43 @@ fn ntfs_files(
             if allocated > capacity {
                 return Err(Limit);
             }
-            while bytes != 0 {
-                r.check()?;
-                let len = bytes.min(BLOCK as u64) as usize;
-                let block = s.block(r, len)?;
-                if id >= 16 {
-                    budget = budget
-                        .checked_sub(std::mem::size_of::<Extent>())
-                        .ok_or(Limit)?;
-                    pieces.push(Extent::Ghost(Piece {
-                        block,
-                        offset: 0,
-                        len,
-                    }));
+            let start = s.pos;
+            let run_len = bytes;
+            if bytes == 0 {
+                return Err(Invalid);
+            }
+            if method == 0 {
+                // Stored runs have no record headers between 32 KiB blocks.
+                s.pos = s
+                    .pos
+                    .checked_add(bytes)
+                    .filter(|p| *p <= stop)
+                    .ok_or(Invalid)?;
+            } else {
+                while bytes != 0 {
+                    r.check()?;
+                    let len = bytes.min(BLOCK as u64) as usize;
+                    s.block(r, len)?;
+                    bytes -= len as u64;
                 }
-                bytes -= len as u64;
+            }
+            if id >= 16 && !out.window.hide_files {
+                budget = budget
+                    .checked_sub(std::mem::size_of::<Extent>())
+                    .ok_or(Limit)?;
+                // The unnamed stream precedes named DATA attributes.
+                // Keep the latter for record-wide CRC validation only.
+                if nonresident == 1 {
+                    primary_bytes = allocated;
+                    primary_runs += 1;
+                }
+                pieces.push(Extent::GhostRun(Run {
+                    pos: start,
+                    end: s.pos,
+                    method,
+                    allocated: run_len,
+                    len: if nonresident == 1 { run_len } else { 0 },
+                }));
             }
         };
         if id < 16 && id != 5 {
@@ -894,6 +994,9 @@ fn ntfs_files(
         if id == 5 && directory {
             root = Some(key);
         }
+        if out.window.hide_files {
+            continue;
+        }
         let mut node = Node {
             name: vec![],
             directory,
@@ -905,7 +1008,12 @@ fn ntfs_files(
         };
         let mut expected = None;
         let mut data = None;
-        budget = budget.checked_sub(256).ok_or(Limit)?;
+        let mut named = false;
+        let mut extra_bytes = 0u64;
+        let mut extra_streams = 0;
+        // Account for a partially occupied B-tree node as well as the key.
+        let charge = 2 * (std::mem::size_of::<FileRecord>() + std::mem::size_of::<u64>()) + 16;
+        budget = budget.checked_sub(charge).ok_or(Limit)?;
         for a in ntfs::attrs(&rec)? {
             match u32le(a, 0)? {
                 0x10 => {
@@ -934,6 +1042,17 @@ fn ntfs_files(
                 0x80 if a[9] == 0 => {
                     node.special |= data.replace(a).is_some() || u16le(a, 12)? != 0;
                 }
+                // Do not combine named streams with the default file or
+                // expose NTFS stream syntax in an output pathname.
+                0x80 => {
+                    named = true;
+                    if a[8] != 0 {
+                        // Bind named allocations to validated MFT attributes.
+                        node.special |= data.is_none() || a[8] != 1 || u16le(a, 12)? != 0;
+                        extra_bytes = extra_bytes.checked_add(u64le(a, 40)?).ok_or(Limit)?;
+                        extra_streams += 1;
+                    }
+                }
                 0xc0 => node.link = true,
                 0x20 => node.special = true,
                 _ => {}
@@ -941,38 +1060,72 @@ fn ntfs_files(
         }
         if !directory && !node.special && !node.link {
             match data {
-                Some(a) if a[8] == 0 => {
+                Some(a) if a[8] == 0 && allocated == 0 => {
                     let bytes = ntfs::resident(a)?;
-                    budget = budget.checked_sub(bytes.len()).ok_or(Limit)?;
                     node.size = bytes.len() as u64;
                     if !bytes.is_empty() {
-                        node.extents.push(Extent::Inline(bytes.to_vec()));
+                        // resident() returns a checked subslice of this record.
+                        // Keep the locator instead of decrypted file contents.
+                        let offset = bytes
+                            .as_ptr()
+                            .addr()
+                            .checked_sub(rec.as_ptr().addr())
+                            .ok_or(Invalid)?;
+                        budget = budget
+                            .checked_sub(std::mem::size_of::<Extent>())
+                            .ok_or(Limit)?;
+                        node.extents.push(Extent::Ghost(Piece {
+                            block: mft_block,
+                            offset,
+                            len: bytes.len(),
+                        }));
                     }
                 }
-                Some(a) if a[8] == 1 && streams == 1 && !pieces.is_empty() => {
+                Some(a)
+                    if a[8] == 1
+                        && nonresident == 1 + extra_streams
+                        && primary_runs > 0
+                        && (extra_streams == 0
+                            || (only_data && allocated - primary_bytes == extra_bytes)) =>
+                {
                     node.size = u64le(a, 48)?;
-                    if node.size > allocated
+                    if node.size > primary_bytes
                         || u64le(a, 56)? != node.size
-                        || allocated - node.size >= cluster
+                        || primary_bytes - node.size >= cluster
                     {
-                        return Err(Unsupported);
+                        node.special = true;
+                    } else {
+                        let Some(Extent::GhostRun(last)) = pieces.get_mut(primary_runs - 1) else {
+                            return Err(Invalid);
+                        };
+                        last.len = last
+                            .len
+                            .checked_sub(primary_bytes - node.size)
+                            .ok_or(Invalid)?;
+                        node.extents = pieces;
+                        expected = Some(crc);
                     }
-                    let Some(Extent::Ghost(last)) = pieces.last_mut() else {
-                        return Err(Invalid);
-                    };
-                    last.len = last
-                        .len
-                        .checked_sub((allocated - node.size) as usize)
-                        .ok_or(Invalid)?;
-                    node.extents = pieces;
-                    expected = Some(crc);
                 }
                 _ => node.special = true,
             }
         }
-        if nodes.insert(key, (node, expected)).is_some() {
+        let file = FileRecord {
+            directory: node.directory,
+            link: node.link,
+            special: node.special,
+            size: node.size,
+            modified_dos: node.modified_dos,
+            extents: node.extents.into_boxed_slice(),
+            crc: expected,
+            named,
+        };
+        if nodes.insert(key, file).is_some() {
             return Err(Invalid);
         }
+    }
+    if out.window.hide_files {
+        root.ok_or(Invalid)?;
+        return Ok(s.pos);
     }
     let mut todo = vec![(root.ok_or(Invalid)?, prefix, 0)];
     let mut seen = BTreeSet::new();
@@ -984,7 +1137,7 @@ fn ntfs_files(
             return Err(Limit);
         }
         for (leaf, key) in children.remove(&parent).unwrap_or_default() {
-            let (item, crc) = nodes.get(&key).ok_or(Invalid)?;
+            let item = nodes.get(&key).ok_or(Invalid)?;
             let mut name = format!("{prefix}{leaf}");
             if item.directory {
                 name.push('/');
@@ -1000,13 +1153,15 @@ fn ntfs_files(
                     special: item.special,
                     size: item.size,
                     modified_dos: item.modified_dos,
-                    extents: item.extents.clone(),
+                    extents: item.extents.to_vec(),
                 },
-                *crc,
+                item.crc,
             )?;
             out.describe(format!(
-                "NTFS / {capacity} B / Ghost Z{}",
-                method.saturating_sub(1)
+                "NTFS / {capacity} B / Ghost{} Z{}{}",
+                if legacy { " 2003" } else { "" },
+                method.saturating_sub(1),
+                if item.named { " / ADS" } else { "" }
             ))?;
         }
     }

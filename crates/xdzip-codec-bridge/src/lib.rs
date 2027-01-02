@@ -421,6 +421,21 @@ fn run(
             .map_err(decode_wire)?;
         let mut id = selected;
         loop {
+            if operation == 3 {
+                let (row, count) = reader
+                    .indexed_entry(usize::try_from(id).map_err(|_| 2)?)
+                    .ok_or(2)?;
+                let flags = u8::from(row.directory)
+                    | (u8::from(row.encrypted) << 1)
+                    | (u8::from(row.link) << 2)
+                    | (u8::from(row.warning) << 3);
+                // The page length and local ordinal travel together. No data
+                // may leave the worker before the host acknowledges identity.
+                let code = emit_metadata(((count as u64) << 32) | id, flags, row, &row.raw_name);
+                if code != 0 {
+                    return Err(code);
+                }
+            }
             reader
                 .decode_index(usize::try_from(id).map_err(|_| 2)?, &mut Output, &control)
                 .map_err(decode_wire)?;
@@ -431,7 +446,7 @@ fn run(
             if next.error != 0 {
                 return Err(next.error);
             }
-            if next.value <= id || next.value >= limits.entries as u64 {
+            if next.value >= limits.entries as u64 {
                 return Err(2);
             }
             id = next.value;

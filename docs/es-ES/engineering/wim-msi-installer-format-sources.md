@@ -13,13 +13,15 @@ Esta página describe las referencias técnicas, restricciones de licencia y req
 - Implementación de referencia: `ebiggers/wimlib`, commit `cd5e231c348c255ae5088873b5a66ee0eb96fa07`.
 - El repositorio ofrece GPLv3+ para el proyecto y una opción LGPL-2.1+ condicionada para la biblioteca. La opción LGPL depende de que las dependencias de terceros, como `libntfs-3g`, no impongan condiciones GPL.
 
-WIM y SWM sin compresión, XPRESS/LZX en bloques de 32 KiB o LZMS y ESD con un grupo sólido LZMS. Se pueden mostrar nombre, arquitectura y versión. La aplicación de escritorio muestra las imágenes y carga los directorios al elegir una. La búsqueda desde la raíz y la comprobación usan un índice paginado de hasta 8.388.608 entradas. Los índices grandes requieren espacio temporal privado.
+WIM y SWM sin compresión, XPRESS/LZX en bloques de 32 KiB o LZMS y ESD con uno o más grupos sólidos LZMS. Se pueden mostrar nombre, arquitectura y versión. La aplicación de escritorio muestra las imágenes y carga los directorios al elegir una. La búsqueda desde la raíz y la comprobación usan un índice paginado de hasta 8.388.608 entradas. Los índices grandes requieren espacio temporal privado.
 
 **VHD, VHDX, GHO**
 
-VHD/VHDX fijos, dinámicos y diferenciales con FAT, exFAT, NTFS (LZNT1) o ext2, ext3 o ext4 y desmontaje limpio. Flujos de sectores GHO/GHS experimentales. Lee archivos FAT y NTFS de una o varias particiones de Ghost 11.5.1 sin compresión o con compresión rápida o alta, incluidos los volúmenes GHS.
+VHD/VHDX fijos, dinámicos y diferenciales con FAT, exFAT, NTFS (LZNT1) o ext2, ext3 o ext4 y desmontaje limpio. Flujos de sectores GHO/GHS experimentales. Lee archivos FAT y NTFS de una o varias particiones de Ghost 11.5.1 sin compresión o con compresión rápida o alta, incluidos los volúmenes GHS. También se pueden leer registros de archivos NTFS sin cifrar en la estructura probada de Norton Ghost 2003.
 
 Abra `disk.gho` junto a `disk001.ghs` o `disk0001.ghs`. Los nombres cortos FAT usan GBK y, si falla, CP437. La columna de atributos muestra detalles de la imagen. Use `disk.parent.vhdx` o indique en `XDZIP_VHD_PARENT` el nombre del archivo padre de la misma carpeta. Si no se indica, se buscan coincidencias únicas de ID en hasta 1024 archivos de la carpeta. VHD sigue la misma regla, con 1024 niveles como máximo. La reproducción del registro VHDX solo puede ampliar la vista en memoria. El diagnóstico permite elegir un disco padre externo por ruta absoluta. La búsqueda automática es local y se valida cada ID. Para varios niveles use `XDZIP_VHD_PARENTS` en orden con el separador de rutas del sistema. VHD y VHDX cargan carpetas bajo demanda. Si falla un sistema de archivos, otras particiones pueden seguir accesibles. Pruebe la imagen completa.
+
+También puede abrir una parte GHS o SWM numerada junto a la primera. Si cambió los nombres o las carpetas, indique todas las rutas absolutas en orden en `XDZIP_IMAGE_PARTS`, con el separador de listas de rutas del sistema. Abra la primera ruta. Se comprueban las cabeceras y el orden. Los atributos muestran las etiquetas disponibles y el número de discos primarios. Una entrada FAT o NTFS dañada puede mostrar una advertencia sin impedir la lectura de archivos independientes. En los archivos Ghost NTFS compatibles se verifican todos los flujos asignados y solo se extrae el flujo sin nombre.
 
 Con la contraseña correcta se leen directamente los registros de archivo FAT y NTFS compatibles de Ghost 11.5.1 y las partes GHS. No se necesita Ghost, WSL2 ni un VHD intermedio.
 

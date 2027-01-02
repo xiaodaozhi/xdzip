@@ -433,7 +433,7 @@ fn scan_disk(
                 modified_dos: 0,
                 extents: vec![],
             })?;
-            out.describe(format!(
+            let mut details = format!(
                 "#{id} / {} / {} B / LBA {} / {} B / {} × {depth}{}",
                 kind.unwrap_or("?"),
                 vol.size,
@@ -455,7 +455,44 @@ fn scan_disk(
                 } else {
                     " / Log replay"
                 }
-            ))?;
+            );
+            let mut append = |value: &str| {
+                if !value.is_empty()
+                    && !value.chars().any(char::is_control)
+                    && details.len() + value.len() + 3 <= 128
+                {
+                    details.push_str(" / ");
+                    details.push_str(value);
+                }
+            };
+            if !parents.is_empty() {
+                append(&format!("{} parent(s)", parents.len()));
+            }
+            if kind == Some("NTFS") {
+                match ntfs::label(&mut vol, &bs) {
+                    Ok(label) => append(label.trim()),
+                    Err(Invalid | Unsupported) => {}
+                    Err(error) => return Err(error),
+                }
+            }
+            if kind == Some("FAT") {
+                let at = if bs[17..19] == [0, 0] { 66 } else { 38 };
+                if bs[at] == 0x29
+                    && let Ok(label) = std::str::from_utf8(&bs[at + 5..at + 16])
+                    && label.trim() != "NO NAME"
+                {
+                    append(label.trim());
+                }
+            }
+            if matches!(kind, Some("ext2" | "ext3" | "ext4")) {
+                let label = vol.read(1024 + 120, 16)?;
+                if let Ok(label) =
+                    std::str::from_utf8(label.split(|b| *b == 0).next().unwrap_or_default())
+                {
+                    append(label.trim());
+                }
+            }
+            out.describe(details)?;
         }
         if out.window.roots {
             continue;

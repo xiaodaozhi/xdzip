@@ -75,6 +75,39 @@ fn failed(format: Format, b: &[u8]) {
     );
 }
 #[test]
+fn damaged_fat_siblings_do_not_hide_a_valid_file() {
+    let mut bytes = fat();
+    bytes[38] = 0x29;
+    bytes[43..54].copy_from_slice(b"MYDISK     ");
+    bytes[1056..1067].copy_from_slice(b"BROKEN  BIN");
+    bytes[1056 + 28] = 4;
+    bytes[1088..1099].copy_from_slice(b"BADDIR     ");
+    bytes[1088 + 11] = 16;
+    let data = fixed_disk(bytes);
+    assert_read(Format::Vhd, &data, "1 - FAT/FILE.TXT");
+    let codec = OpticalCodec {
+        format: Format::Vhd,
+    };
+    let entries = codec
+        .scan(
+            &mut Cursor::new(&data),
+            &Cancellation::default(),
+            ScanLimits::default(),
+        )
+        .unwrap();
+    assert!(
+        entries[0]
+            .details
+            .attributes
+            .as_deref()
+            .unwrap()
+            .contains("MYDISK")
+    );
+    assert_eq!(entries.len(), 4);
+    assert!(entries[2].warning && entries[3].warning);
+}
+
+#[test]
 fn fixed_vhd_validates_footer_and_allocation() {
     let mut data = fixed_disk(fat());
     assert_read(Format::Vhd, &data, "1 - FAT/FILE.TXT");
@@ -303,6 +336,38 @@ fn wim(cycle: bool) -> Vec<u8> {
     data.extend(table);
     data
 }
+#[test]
+fn esd_solid_run_uses_logical_offsets_and_rejects_cross_resource_blobs() {
+    let mut b = wim(false);
+    let mut table = b.split_off(454);
+    b.truncate(448);
+    put64(&mut table, 58, 3);
+    put64(&mut table, 66, 0);
+    table[57] = 16;
+    for data in [b"abc".as_slice(), b"sample"] {
+        let mut row = [0u8; 50];
+        put64(&mut row, 0, 20 + data.len() as u64);
+        row[7] = 16;
+        put64(&mut row, 8, b.len() as u64);
+        put64(&mut row, 16, 1 << 32);
+        row[24] = 1;
+        table.extend(row);
+        b.extend((data.len() as u64).to_le_bytes());
+        b.extend(4096u32.to_le_bytes());
+        b.extend(3u32.to_le_bytes());
+        b.extend((data.len() as u32).to_le_bytes());
+        b.extend(data);
+    }
+    let at = b.len();
+    put64(&mut b, 56, at as u64);
+    b[48] = 200;
+    b[64] = 200;
+    b.extend(table);
+    assert_read(Format::Wim, &b, "1/A");
+    put64(&mut b, at + 58, 2);
+    failed(Format::Wim, &b);
+}
+
 #[test]
 fn wim_checks_metadata_and_content_independently() {
     let mut b = wim(false);
@@ -645,6 +710,12 @@ fn ext4_extents_do_not_escape_the_partition() {
 
 #[test]
 fn ghost_ntfs_separates_file_size_from_cluster_checksum() {
+    for legacy in [false, true] {
+        check_ntfs_file(legacy);
+    }
+}
+
+fn check_ntfs_file(legacy: bool) {
     use crate::disk::ghost::checksum;
     fn command(buf: &mut Vec<u8>, kind: u8, id: u64) {
         let mut b = [0; 16];
@@ -659,14 +730,20 @@ fn ghost_ntfs_separates_file_size_from_cluster_checksum() {
         buf.extend(n.to_le_bytes());
         buf.push(if tag == 15 { 14 } else { 11 });
     }
-    let mut b = vec![0; 5632];
+    let padding = if legacy { 2048usize } else { 4608 };
+    let mut b = vec![0; 1024 + padding];
     b[..3].copy_from_slice(&[254, 239, 1]);
     b[8..10].fill(1);
     b[52] = 3;
     b[64..66].fill(1);
     b[67] = 18;
-    b.copy_within(0..512, 5120);
-    b[5122] = 4;
+    if legacy {
+        b[52] = 10;
+        b[65] = 0;
+        b[67] = 0;
+    }
+    b.copy_within(0..512, 512 + padding);
+    b[514 + padding] = 4;
     let mut header = [0u8; 2048];
     header[2..6].copy_from_slice(b"GHPR");
     header[529] = 2;
@@ -675,9 +752,16 @@ fn ghost_ntfs_separates_file_size_from_cluster_checksum() {
     header[545] = 1;
     put64(&mut header, 572, 1024);
     command(&mut b, 1, 0);
-    number(&mut b, 15, 2048);
+    if legacy {
+        header.copy_within(532..1044, 102);
+        header[..102].fill(0);
+        header[..4].copy_from_slice(&[3, 0, 1, 0]);
+        header[612..614].copy_from_slice(&[85, 170]);
+    }
+    let header = &header[..if legacy { 864 } else { 2048 }];
+    number(&mut b, 15, header.len() as u64);
     b.extend(header);
-    number(&mut b, 10, u64::from(!checksum(!0, &header)));
+    number(&mut b, 10, u64::from(!checksum(!0, header)));
     for id in [5, 64] {
         command(&mut b, 4, id);
         number(&mut b, 15, 1024);
@@ -702,16 +786,29 @@ fn ghost_ntfs_separates_file_size_from_cluster_checksum() {
             mft[176] = 1;
             put64(&mut mft, 216, 518);
             put64(&mut mft, 224, 518);
-            240
+            // A named stream follows the main data. It is covered by the
+            // checksum but never appended to the visible file.
+            mft[240] = 128;
+            mft[244] = 80;
+            mft[248] = 1;
+            mft[249] = 1;
+            mft[250] = 72;
+            mft[312] = b'X';
+            put64(&mut mft, 280, 512);
+            put64(&mut mft, 288, 512);
+            put64(&mut mft, 296, 512);
+            320
         };
         mft[end..end + 4].fill(255);
-        mft[24] = (end + 8) as u8;
+        mft[24..28].copy_from_slice(&((end + 8) as u32).to_le_bytes());
         b.extend(mft);
         if id == 5 {
             number(&mut b, 10, 0);
         }
     }
     command(&mut b, 32, 0);
+    let attr = b.len() - 14;
+    b[attr] = 0x80;
     command(&mut b, 2, 0);
     number(&mut b, 15, 1);
     let mut bytes = [42; 1024];
@@ -720,14 +817,21 @@ fn ghost_ntfs_separates_file_size_from_cluster_checksum() {
     let ordinal = b.len() + 7;
     command(&mut b, 2, 1);
     number(&mut b, 15, 1);
-    let offset = b.len();
     b.extend(&bytes[512..]);
-    number(&mut b, 10, u64::from(!checksum(!0, &bytes)));
-    b.resize(b.len() + 4608, 0);
+    command(&mut b, 32, 0);
+    let attr = b.len() - 14;
+    b[attr] = 0x80;
+    command(&mut b, 2, 0);
+    number(&mut b, 15, 1);
+    let offset = b.len();
+    let ads = [13; 512];
+    b.extend(ads);
+    number(&mut b, 10, u64::from(!checksum(checksum(!0, &bytes), &ads)));
+    b.resize(b.len() + padding, 0);
     b.extend([5, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0]);
     b.extend([35, 0, 0, 0, 216, 24, 47, 1, 24, 0]);
     b.extend(0u64.to_le_bytes());
-    b.extend(4619u64.to_le_bytes());
+    b.extend(((padding + 11) as u64).to_le_bytes());
     b.extend(11u64.to_le_bytes());
     let codec = OpticalCodec {
         format: Format::Gho,

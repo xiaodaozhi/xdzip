@@ -224,12 +224,7 @@ struct Item {
     list: Option<Vec<u8>>,
     modified_dos: u32,
 }
-pub(super) fn scan(
-    v: &mut Volume<'_, '_>,
-    boot: &[u8],
-    prefix: String,
-    out: &mut IndexBuilder,
-) -> Result<()> {
+fn mft_start(v: &mut Volume<'_, '_>, boot: &[u8]) -> Result<(Vec<u8>, u64, usize)> {
     let sector = u16le(boot, 11)? as u64;
     let cluster = sector * boot[13] as u64;
     if sector != v.disk.sector
@@ -250,6 +245,43 @@ pub(super) fn scan(
     let mft_pos = u64le(boot, 48)?.checked_mul(cluster).ok_or(Invalid)?;
     let mut first = v.read(mft_pos, record)?;
     fixup(&mut first)?;
+    Ok((first, cluster, record))
+}
+// Read only $Volume from the first allocated MFT run. Never guess its
+// address if the initial run is too short or the record has bad fixups.
+pub(super) fn label(v: &mut Volume<'_, '_>, boot: &[u8]) -> Result<String> {
+    let (first, cluster, record) = mft_start(v, boot)?;
+    let fields = attrs(&first)?;
+    let data = fields
+        .into_iter()
+        .find(|a| a[..4] == [128, 0, 0, 0] && a[9] == 0)
+        .ok_or(Invalid)?;
+    let extents = runs(data, cluster, v.size)?;
+    let Some(&(Some(start), len)) = extents.first() else {
+        return Err(Invalid);
+    };
+    if len < 4 * record as u64 || start != u64le(boot, 48)?.checked_mul(cluster).ok_or(Invalid)? {
+        return Err(Invalid);
+    }
+    let mut volume = v.read(start + 3 * record as u64, record)?;
+    fixup(&mut volume)?;
+    if u16le(&volume, 22)? & 1 == 0 {
+        return Err(Invalid);
+    }
+    for a in attrs(&volume)? {
+        if u32le(a, 0)? == 0x60 && a[9] == 0 {
+            return utf16(resident(a)?);
+        }
+    }
+    Ok(String::new())
+}
+pub(super) fn scan(
+    v: &mut Volume<'_, '_>,
+    boot: &[u8],
+    prefix: String,
+    out: &mut IndexBuilder,
+) -> Result<()> {
+    let (first, cluster, record) = mft_start(v, boot)?;
     let fields = attrs(&first)?;
     let a = fields
         .into_iter()
@@ -423,7 +455,16 @@ pub(super) fn scan(
                 }
                 (0, vec![])
             } else if !special && !node.link && !node.data.is_empty() {
-                content(v, &node.data, cluster)?
+                match content(v, &node.data, cluster) {
+                    Ok(content) => content,
+                    Err(Invalid | Unsupported) => {
+                        // The record and name were independently verified. A bad
+                        // run list must not expose a prefix or hide other files.
+                        special = true;
+                        (0, vec![])
+                    }
+                    Err(e) => return Err(e),
+                }
             } else {
                 special = true;
                 (0, vec![])

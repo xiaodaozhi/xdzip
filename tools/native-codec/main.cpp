@@ -335,7 +335,8 @@ void entry_done(uint64_t index) {
     Fields fields{next};
     auto selected = fields.u64();
     fields.end();
-    if (selected <= index || selected >= request.entries)
+    const bool image = request.format >= 11 && request.format <= 14;
+    if ((!image && selected <= index) || selected >= request.entries)
         throw Failure{2};
     request.selected = selected;
 }
