@@ -606,11 +606,12 @@ Rectangle {
                 readonly property var matches: root.tabs.filter(tab => root.labelFor(tab).toLowerCase().includes(filter.toLowerCase()))
                 onOpened: if (footerItem) footerItem.forceActiveFocus(Qt.PopupFocusReason)
                 footerComponent: OperationField {
+                    id: tabSearchInput
                     objectName: "archiveTabSearch"
                     placeholderText: qsTrId("tabs.find")
                     Accessible.name: placeholderText
                     onTextEdited: tabList.filter = text
-                    Connections { target: tabList; function onAboutToShow() { tabList.footerItem?.clear(); } }
+                    Connections { target: tabList; function onAboutToShow() { tabSearchInput.clear(); } }
                     Keys.onPressed: event => {
                         if (event.key === Qt.Key_Home && !text.length) {
                             tabList.focusBoundary(false);

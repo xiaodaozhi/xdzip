@@ -70,6 +70,8 @@ class ViewerLink final : public QObject {
 // The viewer endpoint owns real documents, editable text, decoded images and
 // Qt Quick windows. File content and passwords never travel over this channel.
 class ViewerClient final : public QObject {
+    friend class EntryViewDocument;
+
   public:
     explicit ViewerClient(QQmlApplicationEngine &engine, ViewerProcesses::WindowObserver observer);
     ~ViewerClient() override;

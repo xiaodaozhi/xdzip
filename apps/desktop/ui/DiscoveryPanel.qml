@@ -521,16 +521,17 @@ ColumnLayout {
                         model: root.results
                         spacing: 0
                         ScrollBar.vertical: ScrollBar {}
-                        Keys.onRightPressed: if (currentItem && currentItem.hits.length > 1 && !currentItem.expanded) currentItem.toggleHits()
-                        Keys.onLeftPressed: if (currentItem?.expanded) currentItem.toggleHits()
+                        readonly property ResultRow activeResult: currentItem as ResultRow
+                        Keys.onRightPressed: if (activeResult && activeResult.hits.length > 1 && !activeResult.expanded) activeResult.toggleHits()
+                        Keys.onLeftPressed: if (activeResult?.expanded) activeResult.toggleHits()
                         Keys.onDownPressed: event => {
-                            if (currentItem?.expanded && currentItem.selectedHit + 1 < currentItem.hits.length)
-                                currentItem.selectHit(currentItem.selectedHit + 1);
+                            if (activeResult?.expanded && activeResult.selectedHit + 1 < activeResult.hits.length)
+                                activeResult.selectHit(activeResult.selectedHit + 1);
                             else event.accepted = false;
                         }
                         Keys.onUpPressed: event => {
-                            if (currentItem?.expanded && currentItem.selectedHit > 0)
-                                currentItem.selectHit(currentItem.selectedHit - 1);
+                            if (activeResult?.expanded && activeResult.selectedHit > 0)
+                                activeResult.selectHit(activeResult.selectedHit - 1);
                             else event.accepted = false;
                         }
                         Keys.onReturnPressed: root.visit(root.results[currentIndex], true)

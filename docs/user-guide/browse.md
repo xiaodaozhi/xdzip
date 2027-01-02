@@ -23,6 +23,12 @@ For a single open, right-click the file and choose **Open with / Open with built
 
 Archives open in tabs by default. Change the setting to open them in separate windows. An ordinary single-file ZIP/ZIP64 can index up to one million physical records. Large indexes load rows on demand. You can test an entire disk-indexed ZIP or extract selected regular files within the task limits. Editing remains unavailable. [Large archive limits](../engineering/large-index.md)
 
+Use Alt+Left or Alt+Right in the viewer to follow the current list in order, skipping other file types. Save edits first. In More, you can enable or disable remembering the cursor, reading position and word wrap, or clear all text reading history. Recording is off by default and blocked in private mode. A changed source starts at the beginning. Search matches take priority.
+
+In image, PDF and document previews, use Ctrl++ and Ctrl+- to zoom, Ctrl+1 for actual size, Ctrl+2 to fit width and Ctrl+0 to reset. Text reflows and PDF rendering limits still apply.
+
+After external edits, you can update a writable original only if just the temporary copy changed. If the original changed, export the temporary copy elsewhere.
+
 ## Document previews
 
 In Settings, under General, use **Open PDF files** to choose the built-in viewer or the system app. Upgrades keep your previous text file choice until you change either setting independently. Use the bottom bar to turn pages, zoom, rotate or refresh. The title bar’s More menu offers single pages, continuous reading and plain text. Find supports case sensitivity, whole words and regular expressions. PDFs are read-only.

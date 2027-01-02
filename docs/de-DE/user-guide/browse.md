@@ -23,6 +23,12 @@ Für einen einzelnen Vorgang wählen Sie im Kontextmenü der Datei **Öffnen mit
 
 Archive öffnen sich standardmäßig in Tabs. In den Einstellungen können Sie separate Fenster wählen. Ein gewöhnliches ZIP/ZIP64 in einer einzelnen Datei kann bis zu eine Million tatsächliche Einträge indizieren. Bei großen Indizes werden Zeilen nach Bedarf geladen. ZIP-Archive mit Festplattenindex lassen sich vollständig prüfen. Sie können ausgewählte reguläre Dateien innerhalb der Auftragsgrenzen entpacken. Änderungen sind weiterhin nicht möglich. [Grenzen für große Archive](../engineering/large-index.md)
 
+Mit Alt+Left oder Alt+Right wechseln Sie in der aktuellen Listenreihenfolge zwischen Dateien desselben Typs. Speichern Sie Änderungen vorher. Unter Mehr können Sie das Speichern von Cursorposition, Leseposition und Zeilenumbruch ein- und ausschalten sowie den Verlauf löschen. Standardmäßig und im privaten Modus ist es deaktiviert. Bei geänderter Quelle beginnt die Anzeige am Anfang. Suchtreffer haben Vorrang.
+
+In der Bild-, PDF- und Dokumentvorschau zoomen Sie mit Ctrl++ und Ctrl+-. Ctrl+1 zeigt die tatsächliche Größe, Ctrl+2 passt die Breite an und Ctrl+0 setzt den Zoom zurück. Text wird neu umbrochen. Die PDF-Grenzen bleiben bestehen.
+
+Nach externer Bearbeitung kann das beschreibbare Original nur aktualisiert werden, wenn sich ausschließlich die temporäre Kopie geändert hat. Bei geändertem Original exportieren Sie diese an einen anderen Ort.
+
 ## Dokumentvorschau
 
 Wählen Sie unter Einstellungen, Allgemein, **PDF-Dateien öffnen** den internen PDF-Viewer oder die Systemanwendung. Beim Upgrade wird die bisherige Einstellung für Textdateien übernommen. Danach bleiben beide Einstellungen unabhängig. Unten finden Sie Blättern, Zoom, Drehen und Aktualisieren. Im Menü der Titelleiste wechseln Sie zwischen Einzelseiten, fortlaufender Ansicht und reinem Text. Die Suche unterstützt Groß- und Kleinschreibung, ganze Wörter und reguläre Ausdrücke. PDFs sind schreibgeschützt.

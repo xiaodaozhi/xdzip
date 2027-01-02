@@ -23,6 +23,12 @@ Para elegir cómo abrir un archivo una sola vez, usa el menú contextual **Abrir
 
 Los archivos comprimidos se abren en pestañas de forma predeterminada. Puedes cambiar el ajuste para abrirlos en ventanas separadas. Un ZIP/ZIP64 normal en un único archivo puede indexar hasta un millón de registros físicos. En los índices grandes, las filas se cargan cuando hacen falta. Puedes verificar un ZIP con índice en disco completo y extraer los archivos normales seleccionados dentro de los límites de la tarea. La modificación sigue deshabilitada. [Límites de los archivos grandes](../engineering/large-index.md)
 
+En el visor, usa Alt+Left o Alt+Right para recorrer los archivos del mismo tipo en el orden de la lista actual. Guarda los cambios antes. En Más puedes activar o desactivar el guardado del cursor, la posición y el ajuste de línea, así como borrar el historial. Está desactivado por defecto y en modo privado. Si el origen cambia, se vuelve al inicio. Los resultados de búsqueda tienen prioridad.
+
+En vistas previas de imágenes, PDF y documentos, usa Ctrl++ y Ctrl+- para el zoom, Ctrl+1 para el tamaño real, Ctrl+2 para ajustar al ancho y Ctrl+0 para restablecer. El texto se redistribuye y se conservan los límites de renderizado de PDF.
+
+Tras editar externamente, solo puedes actualizar un original escribible si únicamente cambió la copia temporal. Si cambió el original, exporta la copia a otra ubicación.
+
 ## Vista previa de documentos
 
 En Configuración, General, **Abrir archivos PDF**, elige el visor integrado o la aplicación del sistema. Al actualizar se conserva la opción anterior de los archivos de texto. Después se guardan por separado. La barra inferior permite cambiar de página, ajustar el zoom, girar y actualizar. El menú de la barra de título ofrece página única, lectura continua y texto sin formato. Puedes buscar con distinción de mayúsculas, palabras completas y expresiones regulares. Los PDF son de solo lectura.

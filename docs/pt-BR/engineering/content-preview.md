@@ -4,6 +4,8 @@
 
 [English](../../engineering/content-preview.md) | [简体中文](../../zh-CN/engineering/content-preview.md) | [繁體中文](../../zh-TW/engineering/content-preview.md) | [日本語](../../ja-JP/engineering/content-preview.md) | [한국어](../../ko-KR/engineering/content-preview.md) | [Français](../../fr-FR/engineering/content-preview.md) | [Deutsch](../../de-DE/engineering/content-preview.md) | [Español](../../es-ES/engineering/content-preview.md) | Português (Brasil) | [Русский](../../ru-RU/engineering/content-preview.md)
 
+A prévia aguarda 120 ms de estabilidade da sessão, consulta e item. Ocultar propriedades ou iniciar a pesquisa de texto completo cancela a solicitação. Resultados obsoletos são descartados. O visualizador recebe chaves opacas. São mantidos até 100 registros de texto. Após a limpeza, janelas anteriores não podem restaurá-los. A janela principal localiza arquivos adjacentes pela consulta atual. A versão de origem e o resumo da cópia são verificados novamente antes de enviar alterações externas e os controles de confirmação são mantidos.
+
 Quando o cartão de propriedades está visível, selecionar um arquivo suportado inicia a visualização após a seleção se estabilizar. O ícone de atualização aparece no canto superior direito quando o ponteiro está sobre a visualização ou o botão recebe foco do teclado; ele recarrega o arquivo selecionado. O cartão informa falhas de leitura ou decodificação e mostra uma mensagem para seleção múltipla. A janela principal e o visualizador independente de propriedades compartilham esses comportamentos e a janela de senha existente. Os metadados permanecem disponíveis separadamente.
 
 <a name="xdzip-capabilities-and-budgets"></a>

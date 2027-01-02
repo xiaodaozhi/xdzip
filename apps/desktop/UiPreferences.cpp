@@ -25,6 +25,7 @@
 #include <QStandardPaths>
 #include <QStyleHints>
 #include <QTemporaryDir>
+#include <QUuid>
 #include <QtQml/qqml.h>
 #include <algorithm>
 
@@ -1376,6 +1377,8 @@ bool UiPreferences::clearRecentArchives() {
         if (QFile::exists(reading)) {
             QSettings records(reading, QSettings::IniFormat);
             records.remove("books");
+            records.remove("texts");
+            records.setValue("textEpoch", QUuid::createUuid().toString());
             records.sync();
             if (records.status() != QSettings::NoError)
                 return false;

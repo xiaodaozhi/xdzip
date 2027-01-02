@@ -338,6 +338,55 @@ Item {
             const iconCenter = icon.mapToItem(row, 0, icon.height / 2).y;
             verify(Math.abs(glyphCenter - iconCenter) <= 0.5, "Status glyph center: " + glyphCenter + ", icon center: " + iconCenter);
         }
+        function test_preview_recovery_data() {
+            return test_preview_loading_message_stays_in_place_data();
+        }
+        function test_preview_recovery(data) {
+            const original = inspector.detail;
+            const language = AppSettings.language;
+            const setLanguage = lang => AppSettings.applyDetails(
+                AppSettings.savedTheme, AppSettings.savedTextScale, lang, AppSettings.savedDensity,
+                AppSettings.recentEnabled, AppSettings.trayEnabled, AppSettings.openMode);
+            try {
+                verify(setLanguage(data.language));
+                Ui.Theme.fontScale = data.scale;
+                inspector.selectionCount = 1;
+                inspector.previewActive = true;
+                inspector.canPreview = true;
+                const card = findChild(inspector, "previewContent");
+                const button = findChild(card, "contentPreviewRecovery");
+                const status = findChild(card, "contentPreviewStatus");
+                for (const dark of [false, true]) {
+                    Ui.Theme.dark = dark;
+                    inspector.detail = Object.assign({}, original, {canView: true});
+                    tryCompare(button, "visible", true);
+                    compare(status.text, qsTrId("preview.unsupported"));
+                    compare(button.actionKind, "view");
+                    inspector.detail = Object.assign({}, original, {canView: false});
+                    compare(button.actionKind, "extract");
+                    inspector.detail = Object.assign({}, original, {previewSupported: true});
+                    inspector.preview = {state: "password"};
+                    compare(button.visible, false);
+                    compare(status.text, qsTrId("preview.passwordDescription"));
+                    inspector.preview = {state: "cancelled"};
+                    compare(button.actionKind, "retry");
+                    inspector.preview = {state: "error", message: qsTrId("preview.damaged")};
+                    compare(button.actionKind, "extract");
+                    verify(waitForRendering(button));
+                    verify(button.mapToItem(card, 0, button.height).y <= card.height);
+                    verify(status.mapToItem(card, 0, 0).y >= 0);
+                    inspector.preview = {};
+                }
+            } finally {
+                inspector.detail = original;
+                inspector.selectionCount = 0;
+                inspector.previewActive = false;
+                inspector.canPreview = false;
+                inspector.preview = {};
+                Ui.Theme.dark = false;
+                verify(setLanguage(language));
+            }
+        }
         function test_preview_loading_message_stays_in_place_data() {
             const cases = [];
             for (const language of ["zh-CN", "en-US"])

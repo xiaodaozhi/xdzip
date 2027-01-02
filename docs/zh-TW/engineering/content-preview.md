@@ -4,6 +4,8 @@
 
 [English](../../engineering/content-preview.md) | [简体中文](../../zh-CN/engineering/content-preview.md) | 繁體中文 | [日本語](../../ja-JP/engineering/content-preview.md) | [한국어](../../ko-KR/engineering/content-preview.md) | [Français](../../fr-FR/engineering/content-preview.md) | [Deutsch](../../de-DE/engineering/content-preview.md) | [Español](../../es-ES/engineering/content-preview.md) | [Português (Brasil)](../../pt-BR/engineering/content-preview.md) | [Русский](../../ru-RU/engineering/content-preview.md)
 
+屬性預覽等候工作階段、查詢與項目穩定 120 毫秒再讀取。隱藏屬性或進入全文搜尋時取消請求並捨棄過期結果。檢視器只收到不透明的閱讀識別碼。最多保留 100 筆文字記錄，清除後舊視窗不能寫回舊進度。主視窗依目前查詢定位相鄰檔案。外部編輯寫回前再次核對來源版本和副本摘要，提交時仍會驗證。
+
 屬性卡可見時，選取單一支援的檔案，待選取項目穩定後就會自動開始預覽。將滑鼠移到預覽區，或用鍵盤將焦點移到重新載入按鈕，即可使用右上角的圖示重新載入所選檔案。讀取或解碼失敗時，屬性卡會顯示原因。選取多個項目時會顯示多選提示。主視窗和獨立屬性檢視器共用上述操作和現有的密碼視窗。檔案屬性可以獨立查看。
 
 <a name="xdzip-能力与预算"></a>

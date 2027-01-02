@@ -71,6 +71,7 @@ class EntryViewDocument : public QObject {
     Q_PROPERTY(QSize referenceSize READ referenceSize NOTIFY referenceChanged)
     Q_PROPERTY(QString exif READ exif NOTIFY pageChanged)
     Q_PROPERTY(bool comic READ comic NOTIFY changed)
+    Q_PROPERTY(bool rememberText READ rememberText NOTIFY changed)
     Q_PROPERTY(bool rememberComic READ rememberComic NOTIFY changed)
     Q_PROPERTY(QString message READ message NOTIFY changed)
     Q_PROPERTY(QString readOnlyReason READ readOnlyReason NOTIFY changed)
@@ -194,6 +195,13 @@ class EntryViewDocument : public QObject {
     bool rememberComic() const {
         return m_rememberComic;
     }
+    bool rememberText() const {
+        return m_rememberText;
+    }
+    Q_INVOKABLE bool textPreference(bool enabled, bool clear);
+    Q_INVOKABLE QVariantMap resumeText();
+    Q_INVOKABLE void saveText(int cursor, int anchor, double inset, bool wrap);
+    Q_INVOKABLE void stepFile(int direction);
     Q_INVOKABLE bool comicPreference(bool enabled, bool clear);
     Q_INVOKABLE void saveComic(int layout, bool rtl, bool fit, double zoom);
     Q_INVOKABLE QVariantMap resumeComic();
@@ -360,8 +368,15 @@ class EntryViewDocument : public QObject {
     std::unique_ptr<QTemporaryFile> m_savedCopy;
     QString m_text, m_message;
     QImage m_reference;
-    QString m_exif, m_comicKey;
-    void identifyComic();
+    QString m_exif, m_comicKey, m_textKey, m_textEpoch;
+    bool m_rememberText = false;
+    bool readingPreference(bool text, bool enabled, bool clear);
+    void storeReading(bool text, const QVariantMap &state);
+    void closeIfClean();
+    void stepUnavailable();
+    int m_listRow = -1;
+    quint64 m_listQuery = 0;
+    void identifyReadingSource();
     bool m_rememberComic = false;
     std::shared_ptr<std::atomic_bool> m_scan;
     QStringList m_keywords;

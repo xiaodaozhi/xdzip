@@ -32,8 +32,9 @@ Text {
     }
     function showMenu() {
         if (!pathActions || !fullPath.length) return;
-        if (customMenu) {
-            customMenu();
+        const showCustom = customMenu;
+        if (typeof showCustom === "function") {
+            showCustom();
             return;
         }
         const menu = pathCommands.createObject(label) as CommandMenu;

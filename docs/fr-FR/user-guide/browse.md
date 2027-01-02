@@ -23,6 +23,12 @@ Pour choisir le mode d’ouverture pour cette fois, faites un clic droit et choi
 
 Les archives s’ouvrent par défaut dans des onglets. Un réglage permet de les ouvrir dans des fenêtres distinctes. Un ZIP/ZIP64 ordinaire sous forme de fichier unique peut indexer jusqu’à un million d’enregistrements physiques. Les grands index chargent les lignes à la demande. Vous pouvez vérifier intégralement un ZIP indexé sur disque et extraire les fichiers ordinaires sélectionnés dans les limites de la tâche. La modification reste indisponible. [Limites des grandes archives](../engineering/large-index.md)
 
+Dans la visionneuse, Alt+Left ou Alt+Right passe au fichier du même type dans l’ordre de la liste actuelle. Enregistrez d’abord les modifications. Le menu Plus permet de mémoriser le curseur, la position et le retour à la ligne, de désactiver cette option et d’effacer l’historique. L’enregistrement est désactivé par défaut et en mode privé. Si la source change, la lecture reprend au début. Les résultats de recherche sont prioritaires.
+
+Dans les aperçus d’images, PDF et documents, utilisez Ctrl++ et Ctrl+- pour le zoom, Ctrl+1 pour la taille réelle, Ctrl+2 pour ajuster à la largeur et Ctrl+0 pour réinitialiser. Le texte se réorganise et les limites de rendu PDF restent en vigueur.
+
+Après une modification externe, la mise à jour exige que seule la copie temporaire ait changé et que l’original soit accessible en écriture. Si l’original a changé, exportez la copie ailleurs.
+
 ## Aperçu des documents
 
 Dans les paramètres généraux, **Ouvrir les PDF** permet de choisir le lecteur intégré ou l’application du système. La mise à niveau reprend le choix des fichiers texte, puis les deux réglages sont indépendants. Utilisez la barre inférieure pour changer de page, zoomer, pivoter ou actualiser. Le menu de la barre de titre propose une page à la fois, la lecture continue ou le texte brut. La recherche prend en charge la casse, les mots entiers et les expressions régulières. Les PDF sont en lecture seule.

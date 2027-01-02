@@ -24,9 +24,9 @@ ColumnLayout {
     readonly property var parts: dataSet.parts || []
     readonly property bool ready: (!preview.pending || (pdf && pages.length > 0)) && !!Object.keys(dataSet).length && !dataSet.error
     readonly property int gap: Theme.entryViewerFooterGap
-    readonly property int columnWidth: Math.max(Theme.entryViewerDocumentColumnWidth,
+    readonly property int columnWidth: Math.max(fitColumns ? 1 : Math.round(Theme.entryViewerDocumentColumnWidth * zoom),
         Math.floor((cells.width + cells.columnSpacing) / Math.max(1, dataSet.columns || 1)) - cells.columnSpacing)
-    readonly property int rowHeight: Math.max(Theme.entryViewerDocumentRowHeight, search.implicitHeight)
+    readonly property int rowHeight: Math.max(Math.round(Theme.entryViewerDocumentRowHeight * zoom), search.implicitHeight)
     readonly property string articleStyle: "<style>h1,h2,h3 { margin-top: " + Theme.entryViewerDocumentPageGap
         + "px; margin-bottom: " + gap + "px } "
         + "td,th { padding: 5px 10px; background-color: " + Theme.operationCard + " } "
@@ -35,6 +35,42 @@ ColumnLayout {
     property int treeRevision: 0
     property int turns: 0
     property real zoom: 1
+    property bool fitColumns: false
+    property bool actualPaper: false
+    property int zoomSerial: 0
+    readonly property int contentSize: Math.max(1, Math.round(Theme.mainTableSize * zoom))
+    function changeZoom(mode: string, factor: real) {
+        if (!ready) return;
+        const view = pdf ? pdfList : markdown ? article : table ? cells : tree;
+        const y = view.height / 3;
+        const x = view.width / 2;
+        const index = pdf && continuous ? pageIndex : 0;
+        const sheet = pdf ? pdfList.itemAtIndex(index) : null;
+        const before = sheet || view;
+        const left = (before.contentX + x) / Math.max(1, before.contentWidth);
+        const top = sheet ? (view.contentY + y - sheet.y) / Math.max(1, sheet.height)
+                          : (view.contentY + y - view.originY) / Math.max(1, view.contentHeight);
+        const scale = actualPaper && sheet && !plain ? sheet.paperWidth / Math.max(1, sheet.width - 2 * gap) : zoom;
+        const serial = ++zoomSerial;
+        actualPaper = pdf && !plain && mode === "actual";
+        fitColumns = table && mode === "width";
+        zoom = mode === "step" ? Math.max(0.4, Math.min(3, scale * factor)) : 1;
+        if (table) cells.forceLayout();
+        if (pdf) pdfList.positionViewAtIndex(index, ListView.Beginning);
+        Qt.callLater(() => {
+            if (root.zoomSerial !== serial || !root.ready) return;
+            const current = root.pdf ? pdfList.itemAtIndex(index) : null;
+            if (root.pdf && !current) return;
+            const target = current ? current.y + top * current.height - y
+                                   : view.originY + top * view.contentHeight - y;
+            view.contentY = Math.max(view.originY - view.topMargin, Math.min(target,
+                view.originY + view.contentHeight - view.height + view.bottomMargin));
+            const horizontal = current || view;
+            if (current || root.table)
+                horizontal.contentX = Math.max(0, Math.min(left * horizontal.contentWidth - x,
+                    horizontal.contentWidth - horizontal.width));
+        });
+    }
     property bool continuous: true
     property bool plain: false
     property int pageIndex: 0
@@ -264,7 +300,9 @@ ColumnLayout {
                 readonly property int number: root.continuous ? index : root.pageIndex
                 readonly property var page: root.pages[number] || ({width: 1, height: 1, text: ""})
                 readonly property real ratio: root.turns % 2 ? page.width / page.height : page.height / page.width
-                readonly property real paperWidth: Math.min((width - 2 * root.gap) * root.zoom, 3000 / Math.max(1, ratio))
+                readonly property real paperWidth: Math.min(root.actualPaper
+                    ? (root.turns % 2 ? page.height : page.width) * 96 / 72
+                    : (width - 2 * root.gap) * root.zoom, 3000 / Math.max(1, ratio))
                 width: pdfList.width
                 readonly property bool showHeading: root.plain && root.continuous && root.pages.length > 1
                 readonly property real textTop: showHeading ? heading.height + root.gap : 0
@@ -337,7 +375,7 @@ ColumnLayout {
                     y: sheet.textTop
                     width: sheet.textWidth
                     visible: root.plain && !!sheet.page.text
-                    font: root.editorFont
+                    font: root.zoom === 1 ? root.editorFont : UiFonts.editorTextFont(Math.round(root.editorFont.pixelSize * root.zoom))
                     Component.onCompleted: UiFonts.prepareReviewText(textDocument)
                     color: Theme.text
                     selectedTextColor: Theme.accentText
@@ -428,7 +466,7 @@ ColumnLayout {
                         wrapMode: Text.Wrap
                         textFormat: Text.RichText
                         font.family: Theme.userDataFontFamily
-                        font.pixelSize: Theme.mainTableSize
+                        font.pixelSize: root.contentSize
                         color: Theme.text
                         text: {
                             const revision = root.imageRevision;
@@ -489,7 +527,7 @@ ColumnLayout {
                     anchors.rightMargin: root.gap
                     color: Theme.text
                     font.family: Theme.userDataFontFamily
-                    font.pixelSize: Theme.mainTableSize
+                    font.pixelSize: root.contentSize
                     id: cellText
                     text: cell.display.replace(/[\r\n]+/g, " ")
                     HoverHandler { id: cellHover }
@@ -548,7 +586,7 @@ ColumnLayout {
                         text: node.value.name || ""
                         color: Theme.text
                         font.family: Theme.userDataFontFamily
-                        font.pixelSize: Theme.mainTableSize
+                        font.pixelSize: root.contentSize
                     }
                     LabelText {
                         Layout.fillWidth: true
@@ -556,7 +594,7 @@ ColumnLayout {
                         text: node.value.value || ""
                         maximumLineCount: 1
                         font.family: Theme.userDataFontFamily
-                        font.pixelSize: Theme.mainTableSize
+                        font.pixelSize: root.contentSize
                     }
                 }
             }

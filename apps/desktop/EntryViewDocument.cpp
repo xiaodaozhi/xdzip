@@ -36,6 +36,7 @@
 #include <QThreadPool>
 #include <QTimer>
 #include <QTransform>
+#include <QUuid>
 #include <algorithm>
 #include <optional>
 #include <utility>
@@ -2460,12 +2461,20 @@ QString readingHash(const QString &input) {
 
 // Only the archive owner has the canonical source. The viewer receives an
 // opaque key, never a new filesystem capability or the source path.
-void EntryViewDocument::identifyComic() {
-    if (m_auxiliary || imageCount() < 2 || !m_source.archive.endsWith(".cbz", Qt::CaseInsensitive))
+void EntryViewDocument::identifyReadingSource() {
+    if (m_auxiliary || hexOnly())
         return;
     const QFileInfo file(m_source.archive);
     const auto path = file.canonicalFilePath();
     if (path.isEmpty() || !file.isFile())
+        return;
+    if (m_source.text && documentKind() != "pdf") {
+        m_textKey = readingHash(path + QChar::Null + QString::number(file.size()) + u'/' +
+                                QString::number(file.lastModified().toMSecsSinceEpoch()) +
+                                QChar::Null + m_archiveIdentities.join(u'/') + QChar::Null +
+                                m_source.entry + QChar::Null + m_source.path);
+    }
+    if (imageCount() < 2 || !m_source.archive.endsWith(".cbz", Qt::CaseInsensitive))
         return;
     m_comicKey = readingHash(path + QChar::Null + QString::number(file.size()) + u'/' +
                              QString::number(file.lastModified().toMSecsSinceEpoch()) + u'/' +
@@ -2493,8 +2502,41 @@ QVariantMap EntryViewDocument::resumeComic() {
 }
 
 bool EntryViewDocument::comicPreference(bool enabled, bool clear) {
-    if (!comic())
-        return false;
+    return comic() && readingPreference(false, enabled, clear);
+}
+bool EntryViewDocument::textPreference(bool enabled, bool clear) {
+    return !m_textKey.isEmpty() && readingPreference(true, enabled, clear);
+}
+QVariantMap EntryViewDocument::resumeText() {
+    if (m_textKey.isEmpty() || !recordingAllowed() || QFileInfo(comicPath()).isSymLink())
+        return {};
+    QSettings records(comicPath(), QSettings::IniFormat);
+    records.sync();
+    m_rememberText = records.value("textEnabled", false).toBool();
+    m_textEpoch = records.value("textEpoch").toString();
+    emit changed();
+    if (!m_rememberText)
+        return {};
+    const auto state = records.value("texts/" + m_textKey).toMap();
+    const int page = state.value("page", -1).toInt();
+    if (page < 0 || (page && (!paged() || page >= m_pages.size())) ||
+        state.value("encoding", -1).toInt() != int(m_encoding))
+        return {};
+    return state;
+}
+void EntryViewDocument::saveText(int cursor, int anchor, double inset, bool wrap) {
+    if (!m_rememberText || m_textKey.isEmpty() || !contentReady() || dirty() || m_busy ||
+        cursor < 0 || anchor < 0 || !qIsFinite(inset))
+        return;
+    storeReading(true, {{"page", textPage()},
+                        {"cursor", cursor},
+                        {"anchor", anchor},
+                        {"inset", inset},
+                        {"wrap", wrap},
+                        {"encoding", int(m_encoding)}});
+}
+bool EntryViewDocument::readingPreference(bool text, bool enabled, bool clear) {
+    const QString setting = text ? "textEnabled" : "enabled";
     const auto failure = [this] {
         m_message = qtTrId("ui.c43b29d7cbdf");
         emit changed();
@@ -2507,20 +2549,29 @@ bool EntryViewDocument::comicPreference(bool enabled, bool clear) {
         return failure();
     QSettings records(path, QSettings::IniFormat);
     records.sync();
-    if (clear)
-        records.remove("books");
-    else {
+    if (clear) {
+        records.remove(text ? "texts" : "books");
+        if (text)
+            records.setValue("textEpoch", QUuid::createUuid().toString());
+    } else {
         if (enabled && !recordingAllowed()) {
             m_message = qtTrId("viewer.privacy");
             emit changed();
             return false;
         }
-        records.setValue("enabled", enabled);
+        records.setValue(setting, enabled);
+        if (text && !enabled)
+            records.setValue("textEpoch", QUuid::createUuid().toString());
     }
     records.sync();
     if (records.status() != QSettings::NoError)
         return failure();
-    m_rememberComic = records.value("enabled", false).toBool();
+    if (text) {
+        m_rememberText = records.value(setting, false).toBool();
+        if (!clear)
+            m_textEpoch = records.value("textEpoch").toString();
+    } else
+        m_rememberComic = records.value(setting, false).toBool();
     m_message.clear();
     emit changed();
     return true;
@@ -2531,30 +2582,35 @@ void EntryViewDocument::saveComic(int layout, bool rtl, bool fit, double zoom) {
         !contentReady() || m_imagePending || layout < 0 || layout > 2 ||
         !(zoom >= 0.025 && zoom <= 8))
         return;
+    storeReading(false, QVariantMap{{"page", m_displayedImage},
+                                    {"identity", readingHash(pageName(m_displayedImage))},
+                                    {"layout", layout},
+                                    {"rtl", rtl},
+                                    {"fit", fit},
+                                    {"zoom", zoom}});
+}
+void EntryViewDocument::storeReading(bool text, const QVariantMap &state) {
+    const auto &key = text ? m_textKey : m_comicKey;
     const auto path = comicPath();
     QLockFile lock(path + ".gate");
     if (!lock.tryLock(0) || QFileInfo(path).isSymLink() || !recordingAllowed())
         return;
     QSettings records(path, QSettings::IniFormat);
     records.sync();
-    if (!records.value("enabled", false).toBool())
+    if (!records.value(text ? "textEnabled" : "enabled", false).toBool() ||
+        (text && m_textEpoch != records.value("textEpoch").toString()))
         return;
-    records.beginGroup("books");
+    records.beginGroup(text ? "texts" : "books");
     auto order = records.value("order").toStringList();
-    order.removeAll(m_comicKey);
-    order.prepend(m_comicKey);
+    order.removeAll(key);
+    order.prepend(key);
     while (order.size() > 100) {
         const auto old = order.takeLast();
         if (old.size() == 64 && !old.contains(u'/') && !old.contains(u'\\'))
             records.remove(old);
     }
     records.setValue("order", order);
-    records.setValue(m_comicKey, QVariantMap{{"page", m_displayedImage},
-                                             {"identity", readingHash(pageName(m_displayedImage))},
-                                             {"layout", layout},
-                                             {"rtl", rtl},
-                                             {"fit", fit},
-                                             {"zoom", zoom}});
+    records.setValue(key, state);
     records.sync();
 }
 
@@ -2929,6 +2985,34 @@ void EntryViewDocument::requestCloseDecision() {
 void EntryViewDocument::cancelCloseDecision() {
     if (remoteWindow())
         m_remote->command(this, "resume");
+}
+void EntryViewDocument::stepFile(int direction) {
+    if ((direction != -1 && direction != 1) || !contentReady() || m_busy || m_retired ||
+        hexOnly() || m_imagePending)
+        return;
+    if (dirty()) {
+        m_message = qtTrId("viewer.saveFirst");
+        emit changed();
+        return;
+    }
+    if (m_client)
+        m_client->send({{"op", "step"}, {"id", m_viewKey}, {"direction", direction}});
+    else if (m_reader)
+        m_reader->stepViewer(this, direction);
+}
+void EntryViewDocument::stepUnavailable() {
+    if (m_remote)
+        return m_remote->command(this, "stepUnavailable");
+    m_message = qtTrId("viewer.noNeighbor");
+    emit changed();
+}
+void EntryViewDocument::closeIfClean() {
+    if (dirty() || busy() || m_retired || m_deciding || m_imagePending)
+        return;
+    if (m_remote)
+        return m_remote->command(this, "closeIfClean");
+    if (m_window)
+        m_window->close();
 }
 void EntryViewDocument::finalizeClose() {
     if (m_remote) {

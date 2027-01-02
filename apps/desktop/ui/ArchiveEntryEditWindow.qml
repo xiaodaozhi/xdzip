@@ -29,7 +29,7 @@ OperationConfirmationWindow {
     readonly property bool external: Boolean(intent.external)
     readonly property bool explanation: Boolean(intent.reason)
     readonly property bool renaming: creating || (Boolean(intent.rename) && !batch)
-    readonly property bool canWrite: controller.canEditEntries && controller.sessionId === intent.session
+    readonly property bool canWrite: !intent.sourceChanged && intent.copyChanged !== false && controller.canEditEntries && controller.sessionId === intent.session
     readonly property BatchEditor batchEditor: extraItem as BatchEditor
     readonly property bool escapeClosesFocusedWindow: !renaming
     readonly property string originalName: intent.name || ""
@@ -41,11 +41,14 @@ OperationConfirmationWindow {
         : explanation ? qsTrId("editing.why") : external ? qsTrId("entryView.confirm")
         : batch ? qsTrId("editing.batch") : creating ? (intent.directory ? qsTrId("editing.folder") : qsTrId("editing.file"))
         : renaming ? qsTrId("entry.edit.rename") : qsTrId("entry.edit.delete")
-    heading: protection ? title : external ? qsTrId("editing.external") : (explanation || batch || creating) ? title
+    heading: protection ? title : external ? (intent.sourceChanged
+             ? (intent.copyChanged ? qsTrId("editing.bothChanged") : qsTrId("editing.sourceOnly"))
+             : qsTrId("editing.external")) : (explanation || batch || creating) ? title
         : renaming ? qsTrId("entry.edit.renameHeading") : qsTrId("entry.edit.deleteHeading")
     message: {
         if (protection) return qsTrId("protection.rebuild");
         if (explanation) return intent.reason;
+        if (external && intent.sourceChanged) return qsTrId("editing.exportInstead");
         if (external) return canWrite ? qsTrId("entryView.confirmMessage") + "\n" + undoNotice : (controller.editReason || qsTrId("entryView.sourceChanged"));
         if (renaming || batch || !token)
             return "";
@@ -313,13 +316,14 @@ OperationConfirmationWindow {
     }
     OperationFooterButton {
         visible: root.external
+            primary: !!root.intent.sourceChanged
         text: qsTrId("entryView.export")
         enabled: !root.controller.busy
         onClicked: if (root.controller.resolveExternal(root.token, 2, root)) root.close()
     }
     OperationFooterButton {
         objectName: "archiveEntryEditConfirm"
-        visible: !root.explanation
+        visible: !root.explanation && !root.intent.sourceChanged
         text: root.protection && root.passwordEditor && root.passwordEditor.removing ? qsTrId("protection.remove") : root.external ? qsTrId("create.updatePreset") : root.creating ? qsTrId("plan.create") : root.title
         primary: true
         enabled: root.protection ? Boolean(root.passwordEditor && root.passwordEditor.valid) : root.external ? root.canWrite : root.token.length > 0 && (!root.renaming || root.validName)

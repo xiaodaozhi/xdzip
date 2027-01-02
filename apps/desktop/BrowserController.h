@@ -912,6 +912,9 @@ class BrowserController : public QObject {
         int viewportOffset = 0;
         std::optional<BrowserRow> activation;
         EntryOpenMode activationMode = UsePreference;
+        QPointer<EntryViewDocument> stepping;
+        int stepRow = -1, stepDirection = 0;
+        bool locating = false;
         std::optional<EntryOpen> entryView;
         QPointer<EntryViewDocument> entryDocument;
         bool entrySave = false;
@@ -978,11 +981,13 @@ class BrowserController : public QObject {
     bool submitEntryOpen(const QString &session, const QString &entry,
                          std::optional<EntryViewDocument::Source> view,
                          const QString &identity = {}, std::optional<NestedFile> nested = {},
-                         EntryViewDocument *page = nullptr);
+                         EntryViewDocument *page = nullptr, EntryViewDocument *previous = nullptr);
     void cancelEntryOpen(EntryViewDocument *document);
     struct ExternalCopy {
         QString session, entry, label, path, saved, current, token, submitted;
-        QStringList paths, identities;
+        QStringList paths, identities, stamps;
+        bool sourceChanged = false;
+        bool acknowledged = false;
         QPointer<QTimer> debounce;
         bool writing = false;
         bool checking = false;
@@ -1029,7 +1034,10 @@ class BrowserController : public QObject {
     void invalidateSnapshot();
     void showRowDetail(int row);
     void activateRow(int row, EntryOpenMode mode);
-    void activateEntry(const BrowserRow &item, EntryOpenMode mode);
+    void activateEntry(const BrowserRow &item, EntryOpenMode mode,
+                       EntryViewDocument *previous = nullptr);
+    void stepViewer(EntryViewDocument *document, int direction, int row = -1,
+                    bool locating = false);
     void updateSelectionSummary() const;
     bool openTemporaryOutput(quint64 id);
     bool openAssociatedFile(const QUrl &url);

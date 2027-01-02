@@ -530,6 +530,7 @@ FocusScope {
         Text {
             anchors.left: parent.left
             anchors.right: parent.right
+            id: rowNameText
             anchors.leftMargin: Theme.mainNameTextInset
             anchors.rightMargin: Theme.mainPaneInset + pane.sizeWidth + pane.dateWidth
             anchors.verticalCenter: parent.verticalCenter
@@ -539,7 +540,7 @@ FocusScope {
             text: row.label
             color: Theme.text
             elide: row.folder ? Text.ElideMiddle : Text.ElideLeft
-            CommandTooltip { requested: parent.truncated && hover.hovered; userData: true; text: row.label }
+            CommandTooltip { requested: rowNameText.truncated && hover.hovered; userData: true; text: row.label }
         }
         Text {
             x: parent.width - pane.dateWidth - pane.sizeWidth

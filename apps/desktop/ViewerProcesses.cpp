@@ -379,6 +379,7 @@ void ViewerLink::deliver(EntryViewDocument *doc, const QString &error) {
     } else {
         if (doc->m_source.workspace)
             msg.insert("workspace", doc->m_source.workspace->path());
+        msg.insert("textKey", doc->m_textKey);
         if (!doc->m_sequence.isEmpty()) {
             QVariantList pages;
             for (const auto &entry : std::as_const(doc->m_sequence))
@@ -473,6 +474,8 @@ void ViewerLink::receive(const QVariantMap &msg) {
     } else if (op == "decision" && doc->m_deciding) {
         doc->m_deciding = false;
         emit doc->closeDecided(msg.value("accepted").toBool());
+    } else if (op == "step") {
+        doc->stepFile(msg.value("direction").toInt());
     } else if (op == "associated") {
         if (!doc->m_reader->openEntryWithSystem(doc->m_source.session, doc->m_source.entry,
                                                 doc->m_expectedIdentity))
@@ -771,6 +774,7 @@ void ViewerClient::receive(const QVariantMap &msg) {
         } else {
             doc->m_workspacePath = msg.value("workspace").toString();
             doc->m_comicKey = msg.value("comic").toString();
+            doc->m_textKey = msg.value("textKey").toString();
             const auto pages = msg.value("pages").toList();
             for (const auto &item : pages) {
                 const auto page = item.toMap();
@@ -789,6 +793,10 @@ void ViewerClient::receive(const QVariantMap &msg) {
     } else if (op == "written") {
         doc->taskFinished(msg.value("save").toBool(), msg.value("success").toBool(),
                           msg.value("error").toString());
+    } else if (op == "closeIfClean") {
+        doc->closeIfClean();
+    } else if (op == "stepUnavailable") {
+        doc->stepUnavailable();
     } else if (op == "unavailable") {
         doc->m_message = qtTrId("entryView.sourceChanged");
         emit doc->changed();

@@ -23,6 +23,12 @@ Para escolher o modo apenas desta vez, clique com o botão direito no arquivo e 
 
 Por padrão, os arquivos compactados abrem em abas. Altere a configuração para abri-los em janelas separadas. Um ZIP/ZIP64 comum em arquivo único pode indexar até um milhão de registros físicos. Índices grandes carregam linhas sob demanda. Você pode verificar todo o ZIP com índice em disco e extrair arquivos comuns selecionados dentro dos limites da tarefa. A edição continua indisponível. [Limites de arquivos grandes](../engineering/large-index.md)
 
+No visualizador, use Alt+Left ou Alt+Right para percorrer arquivos do mesmo tipo na ordem da lista atual. Salve as alterações antes. Em Mais, ative ou desative a gravação do cursor, posição e quebra de linha ou limpe o histórico. A gravação fica desativada por padrão e no modo privado. Se a origem mudar, a leitura começa do início. Os resultados da pesquisa têm prioridade.
+
+Na prévia de imagens, PDF e documentos, use Ctrl++ e Ctrl+- para o zoom, Ctrl+1 para tamanho real, Ctrl+2 para ajustar à largura e Ctrl+0 para redefinir. O texto é reorganizado e os limites de renderização de PDF continuam em vigor.
+
+Após a edição externa, só é possível atualizar um original gravável se apenas a cópia temporária mudou. Se o original mudou, exporte a cópia para outro local.
+
 ## Prévia de documentos
 
 Em Configurações, Geral, **Abrir arquivos PDF**, escolha o leitor interno ou o aplicativo do sistema. A atualização mantém a preferência anterior de arquivos de texto. Depois, as opções são independentes. Na barra inferior, mude de página, ajuste o zoom, gire ou atualize. No menu da barra de título, selecione página única, leitura contínua ou texto simples. A busca aceita diferenciação de maiúsculas, palavras inteiras e expressões regulares. PDFs são somente leitura.

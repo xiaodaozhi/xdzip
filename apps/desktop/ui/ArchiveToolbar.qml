@@ -605,10 +605,12 @@ Rectangle {
                     property real anchorBottom: 0
                     onAboutToShow: {
                         anchorBottom = searchField.mapToItem(null, 0, searchField.height).y + Theme.mainPopupGap;
+                        height = fittedHeight();
                         (contentItem as ListView).positionViewAtBeginning();
                     }
-                    // Open below the search field and avoid cutting through the last visible command.
-                    height: {
+                    // Measure after the menu has populated its delegates. A height binding
+                    // would depend on the scrollbar layout that it controls.
+                    function fittedHeight(): real {
                         const available = Math.max(0, root.Window.height - anchorBottom - margins);
                         let used = topPadding + bottomPadding;
                         for (let i = 0; i < count; ++i) {

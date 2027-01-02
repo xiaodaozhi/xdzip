@@ -104,7 +104,8 @@ Window {
     property bool previewing: false
     readonly property bool inPreview: (pdf || previewing) && document.contentReady
     property int previewScroll: 0
-    onDocumentChanged: { previewing = false; previewScroll = 0; }
+    property bool initialTextShown: false
+    onDocumentChanged: { initialTextShown = false; previewing = false; previewScroll = 0; }
     function returnToSource(offset: int) {
         previewing = false;
         editor.forceActiveFocus();
@@ -231,6 +232,7 @@ Window {
     onFitChanged: queueProgress()
     onSelectedZoomChanged: queueProgress()
     property bool fit: true
+    property bool widthFit: false
     property real selectedZoom: 1
     property int turns: 0
     property point imageOffset: Qt.point(0, 0)
@@ -325,7 +327,9 @@ Window {
 
     readonly property real pixelRatio: Screen.devicePixelRatio > 0 ? Screen.devicePixelRatio : 1
     readonly property size orientedImage: turns % 2 ? Qt.size(document.imageSize.height, document.imageSize.width) : document.imageSize
-    readonly property real logicalScale: !fit ? selectedZoom / pixelRatio
+    readonly property real logicalScale: widthFit && orientedImage.width > 0
+                                         ? Math.min(8 / pixelRatio, paneWidth / Math.max(orientedImage.width, document.referenceSize.width))
+                                         : !fit ? selectedZoom / pixelRatio
         : orientedImage.width > 0 && orientedImage.height > 0
           ? Math.min(1 / pixelRatio, paneWidth / orientedImage.width, stage.height / orientedImage.height,
               comparing ? paneWidth / document.referenceSize.width : Infinity,
@@ -369,6 +373,10 @@ Window {
             finishClose();
     }
     function finishClose() {
+        if (document.rememberText && !document.imageView && !pdf && editorFlickable) {
+            const anchor = Math.max(0, editor.positionAt(0, Math.max(0, editorScrollY)));
+            document.saveText(editor.cursorPosition, anchor, editorScrollY - editor.positionToRectangle(anchor).y, wrapText);
+        }
         if (saveProgress.running) storeProgress();
         if (visible && visibility !== Window.Minimized && reusablePlaceholder &&
             park(reusablePlaceholder))
@@ -437,6 +445,7 @@ Window {
             wasMaximized = false;
             layoutMode = 0;
             selectedZoom = 1;
+            widthFit = false;
             fit = true;
             turns = 0;
             imageOffset = Qt.point(0, 0);
@@ -467,18 +476,47 @@ Window {
         layoutMode = 0;
         if (!document.contentReady)
             return;
+        widthFit = false;
         fit = true;
         imageOffset = Qt.point(0, 0);
     }
+    readonly property bool canStep: visible && !standby && document.contentReady && !document.hexOnly && !document.busy
+    readonly property bool canZoom: visible && !standby && document.contentReady &&
+                                    (document.imageView || (inPreview && !!panel && panel.ready))
     function zoom(step: real) {
-        layoutMode = 0;
-        if (!document.contentReady)
-            return;
-        const current = fit ? logicalScale * pixelRatio : selectedZoom;
-        selectedZoom = Math.max(0.025, Math.min(8, current * step));
-        fit = false;
-        imageOffset = Qt.point(0, 0);
+        changeZoom("step", step);
     }
+    function changeZoom(mode: string, step: real) {
+        if (inPreview && panel) {
+            panel.changeZoom(mode, step);
+            return;
+        }
+        if (!document.contentReady || !document.imageView) return;
+        if (mode === "reset") {
+            setFit();
+            return;
+        }
+        layoutMode = 0;
+        const before = logicalScale;
+        const offset = imageOffset;
+        selectedZoom = mode === "step" ? Math.max(0.025, Math.min(8, before * pixelRatio * step)) : 1;
+        fit = false;
+        widthFit = mode === "width";
+        const ratio = logicalScale / Math.max(0.0001, before);
+        panImage(offset.x * ratio, offset.y * ratio);
+    }
+    function panImage(x: real, y: real) {
+        const maxX = Math.max(0, (Math.max(orientedImage.width, document.referenceSize.width) * logicalScale - paneWidth) / 2);
+        const maxY = Math.max(0, (Math.max(orientedImage.height, document.referenceSize.height) * logicalScale - stage.height) / 2);
+        imageOffset = Qt.point(Math.max(-maxX, Math.min(maxX, x)), Math.max(-maxY, Math.min(maxY, y)));
+    }
+    Shortcut { sequence: "Alt+Left"; enabled: root.canStep; onActivated: root.document.stepFile(-1) }
+    Shortcut { sequence: "Alt+Right"; enabled: root.canStep; onActivated: root.document.stepFile(1) }
+    Shortcut { sequences: ["Ctrl++", "Ctrl+="]; enabled: root.canZoom; onActivated: root.zoom(1.25) }
+    Shortcut { sequence: "Ctrl+-"; enabled: root.canZoom; onActivated: root.zoom(0.8) }
+    Shortcut { sequence: "Ctrl+0"; enabled: root.canZoom; onActivated: root.changeZoom("reset", 1) }
+    Shortcut { sequence: "Ctrl+1"; enabled: root.canZoom; onActivated: root.changeZoom("actual", 1) }
+    Shortcut { sequence: "Ctrl+2"; enabled: root.canZoom; onActivated: root.changeZoom("width", 1) }
     function rotate(direction: int) {
         layoutMode = 0;
         if (!document.contentReady)
@@ -543,13 +581,29 @@ Window {
     }
     property bool hitShown: false
     function showInitialText() {
-        if (!canFind)
+        if (!canFind || initialTextShown || document.hexOnly)
             return;
         editor.cursorPosition = 0;
         editorFlickable.contentX = 0;
         editorFlickable.contentY = -editorFlickable.topMargin;
         gutter.remeasure();
+        initialTextShown = true;
+        const saved = document.resumeText();
         const hit = document.searchHit;
+        if (!(hit && hit.line > 0) && saved.page !== undefined) {
+            document.restorePage(saved.page);
+            if (saved.page !== document.textPage || saved.cursor < 0 || saved.cursor > editor.length ||
+                saved.anchor < 0 || saved.anchor > editor.length) return;
+            wrapText = saved.wrap;
+            editor.cursorPosition = saved.cursor;
+            const current = document;
+            Qt.callLater(() => {
+                if (!root.canFind || root.document !== current || current.textPage !== saved.page) return;
+                const y = editor.positionToRectangle(saved.anchor).y + saved.inset;
+                editorFlickable.contentY = Math.max(-editorFlickable.topMargin,
+                    Math.min(y, editorFlickable.contentHeight + editorFlickable.bottomMargin - editorFlickable.height));
+            });
+        }
         if (!hitShown && hit && hit.line > 0) {
             hitShown = true;
             const lineStart = document.jumpToLine(editor.textDocument, hit.line);
@@ -671,8 +725,10 @@ Window {
             if (root.document.imageView) {
                 root.turns = 0;
                 root.flipped = false;
-                if (!root.comparing && !root.document.rememberComic)
+                if (!root.comparing && !root.document.rememberComic) {
+                    root.widthFit = false;
                     root.fit = true;
+                }
                 root.imageOffset = Qt.point(0, 0);
                 root.queueProgress();
                 return;
@@ -1009,6 +1065,46 @@ Window {
                         }
                     }
                 }
+                component PreviousCommand: CommandMenuItem {
+                    commandVisible: !root.document.hexOnly
+                    enabled: root.canStep
+                    text: qsTrId("viewer.previousFile")
+                    shortcutLabel: "Alt+Left"
+                    onTriggered: root.document.stepFile(-1)
+                }
+                component NextCommand: CommandMenuItem {
+                    commandVisible: !root.document.hexOnly
+                    enabled: root.canStep
+                    text: qsTrId("viewer.nextFile")
+                    shortcutLabel: "Alt+Right"
+                    onTriggered: root.document.stepFile(1)
+                }
+                component WidthCommand: CommandMenuItem {
+                    enabled: root.canZoom
+                    text: qsTrId("viewer.width")
+                    shortcutLabel: "Ctrl+2"
+                    onTriggered: root.changeZoom("width", 1)
+                }
+                component ZoomMenu: CommandMenu {
+                    title: qsTrId("desktop.zoom")
+                    CommandMenuItem {
+                        text: qsTrId("entryView.zoomIn"); shortcutLabel: "Ctrl++"
+                        enabled: root.canZoom; onTriggered: root.zoom(1.25)
+                    }
+                    CommandMenuItem {
+                        text: qsTrId("entryView.zoomOut"); shortcutLabel: "Ctrl+-"
+                        enabled: root.canZoom; onTriggered: root.zoom(0.8)
+                    }
+                    CommandMenuItem {
+                        text: qsTrId("entryView.actual"); shortcutLabel: "Ctrl+1"
+                        enabled: root.canZoom; onTriggered: root.changeZoom("actual", 1)
+                    }
+                    WidthCommand {}
+                    CommandMenuItem {
+                        text: qsTrId("viewer.resetZoom"); shortcutLabel: "Ctrl+0"
+                        enabled: root.canZoom; onTriggered: root.changeZoom("reset", 1)
+                    }
+                }
                 component OpenAssociatedCommand: CommandMenuItem {
                     objectName: "entryOpenAssociated"
                     asset: "entry-open-system"; text: qsTrId("entryView.systemOpen")
@@ -1029,6 +1125,9 @@ Window {
                             onTriggered: root.panel.run()
                         }
                         CommandMenuSeparator {}
+                        ZoomMenu {}
+                        PreviousCommand {}
+                        NextCommand {}
                         OpenAssociatedCommand {}
                     }
                 }
@@ -1082,6 +1181,9 @@ Window {
                             onTriggered: root.panel.changeView(!root.panel.continuous, true)
                         }
                         CommandMenuSeparator {}
+                        ZoomMenu {}
+                        PreviousCommand {}
+                        NextCommand {}
                         OpenAssociatedCommand {}
                     }
                 }
@@ -1186,6 +1288,21 @@ Window {
                             onTriggered: root.wrapText = checked
                         }
                         CommandMenuSeparator {}
+                        CommandMenuItem {
+                            commandVisible: !root.document.hexOnly
+                            enabled: root.canFind
+                            text: qsTrId("viewer.rememberText")
+                            checkable: true
+                            checked: root.document.rememberText
+                            onTriggered: root.document.textPreference(checked, false)
+                        }
+                        CommandMenuItem {
+                            commandVisible: !root.document.hexOnly
+                            text: qsTrId("viewer.clearText")
+                            onTriggered: root.document.textPreference(false, true)
+                        }
+                        PreviousCommand {}
+                        NextCommand {}
                         OpenAssociatedCommand {}
                     }
                 }
@@ -1207,14 +1324,17 @@ Window {
                         CommandMenuItem {
                             enabled: root.document.contentReady
                             checkable: true; checked: root.fit; text: qsTrId("entryView.fit")
+                            shortcutLabel: "Ctrl+0"
                             onTriggered: root.setFit()
                         }
                         CommandMenuItem {
                             enabled: root.document.contentReady
                             objectName: "entryActualScale"
                             text: qsTrId("entryView.actual")
-                            onTriggered: { root.layoutMode = 0; root.fit = false; root.selectedZoom = 1; root.imageOffset = Qt.point(0, 0); }
+                            shortcutLabel: "Ctrl+1"
+                            onTriggered: root.changeZoom("actual", 1)
                         }
+                        WidthCommand {}
                         CommandMenuItem {
                             objectName: "viewerMirror"
                             enabled: root.document.contentReady
@@ -1302,6 +1422,8 @@ Window {
                             }
                         }
                         CommandMenuSeparator {}
+                        PreviousCommand {}
+                        NextCommand {}
                         OpenAssociatedCommand {}
                     }
                 }
@@ -1350,7 +1472,7 @@ Window {
             }
             Divider {}
             Text {
-                visible: root.document.imageView && text.length > 0
+                visible: (root.document.imageView || root.inPreview) && text.length > 0
                 Layout.fillWidth: true
                 Layout.margins: Theme.mainStatusbarHorizontalInset
                 text: root.document.message
@@ -2326,11 +2448,7 @@ Window {
                         property point origin
                         onActiveChanged: if (active) origin = root.imageOffset
                         onActiveTranslationChanged: if (active && !root.fit) {
-                            const maxX = Math.max(0, (Math.max(root.orientedImage.width, root.document.referenceSize.width) * root.logicalScale - root.paneWidth) / 2);
-                            const maxY = Math.max(0, (Math.max(root.orientedImage.height, root.document.referenceSize.height) * root.logicalScale - stage.height) / 2);
-                            root.imageOffset = Qt.point(
-                                Math.max(-maxX, Math.min(maxX, origin.x + activeTranslation.x)),
-                                Math.max(-maxY, Math.min(maxY, origin.y + activeTranslation.y)));
+                            root.panImage(origin.x + activeTranslation.x, origin.y + activeTranslation.y);
                         }
                     }
                     WheelHandler {
@@ -2541,7 +2659,7 @@ Window {
                         enabled: pdfFooter.ready && root.panel.zoom > 0.4
                         objectName: "pdfZoomOut"
                         asset: "entry-zoom-out"; text: qsTrId("entryView.zoomOut")
-                        onClicked: root.panel.zoom = Math.max(0.4, root.panel.zoom / 1.25)
+                        onClicked: root.zoom(0.8)
                     }
                     FooterNumber {
                         id: zoomNumber
@@ -2554,7 +2672,7 @@ Window {
                         enabled: pdfFooter.ready && root.panel.zoom < 3
                         objectName: "pdfZoomIn"
                         asset: "entry-zoom-in"; text: qsTrId("entryView.zoomIn")
-                        onClicked: root.panel.zoom = Math.min(3, root.panel.zoom * 1.25)
+                        onClicked: root.zoom(1.25)
                     }
                     FooterDivider { visible: pdfFooter.pageView }
                     ViewerButton {

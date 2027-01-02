@@ -4,6 +4,8 @@
 
 [English](../../engineering/content-preview.md) | [简体中文](../../zh-CN/engineering/content-preview.md) | [繁體中文](../../zh-TW/engineering/content-preview.md) | 日本語 | [한국어](../../ko-KR/engineering/content-preview.md) | [Français](../../fr-FR/engineering/content-preview.md) | [Deutsch](../../de-DE/engineering/content-preview.md) | [Español](../../es-ES/engineering/content-preview.md) | [Português (Brasil)](../../pt-BR/engineering/content-preview.md) | [Русский](../../ru-RU/engineering/content-preview.md)
 
+プロパティのプレビューはセッション、検索条件、項目が 120 ミリ秒安定してから読み込みます。非表示や全文検索への移動時に要求を取り消し、古い結果は破棄します。ビューアーには不透明な閲覧キーを渡します。テキスト履歴は最大 100 件で、消去後は古いウィンドウから復元できません。隣接ファイルはメイン画面が現在の検索条件から特定します。外部編集の反映前に元の版とコピーのダイジェストを再確認し、確定時にも検証します。
+
 プロパティカードが表示されているとき、対応するファイルを一つ選択すると、選択が安定した後にプレビューが始まります。ポインターがプレビュー上にあるかボタンがキーボードフォーカスを受けると、右上に更新アイコンが表示され、選択ファイルを再読み込みできます。カードは読み取りやデコードの失敗を報告し、複数選択時は選択を促すメッセージを表示します。メインウィンドウと独立したプロパティビューアーはこれらの動作と既存のパスワードウィンドウを共有します。ファイルのメタデータは別途利用できます。
 
 <a name="xdzip-capabilities-and-budgets"></a>

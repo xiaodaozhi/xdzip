@@ -34,6 +34,7 @@ Rectangle {
     readonly property color dangerInk: wallpaperBackdrop ? Theme.wallpaperGlassDangerInk : Theme.menuDanger
     readonly property color dividerColor: wallpaperBackdrop ? Theme.wallpaperGlassBorder : Theme.border
     property point wallpaperOrigin
+    signal viewRequested(string id)
     signal extractRequested(string id)
     signal closeRequested
 
@@ -314,7 +315,8 @@ Rectangle {
                 objectName: "previewContent"
                 Layout.fillWidth: true
                 implicitHeight: Math.max(Math.round(Theme.mainPreviewHeight),
-                    special.item ? (special.item as Item).implicitHeight + 2 * Theme.contentPreviewInset : 0)
+                    special.item ? (special.item as Item).implicitHeight + 2 * Theme.contentPreviewInset : 0,
+                    recovery.visible ? previewStatus.implicitHeight + 2 * Theme.contentPreviewInset : 0)
                 radius: Theme.mainPreviewRadius
                 color: panel.wallpaperBackdrop ? "transparent" : Theme.canvas
                 border.color: panel.dividerColor
@@ -344,6 +346,8 @@ Rectangle {
                     spacing: Theme.contentPreviewGap
                     Item {
                         id: previewBody
+                        readonly property bool imageFailed: panel.preview.state === "image" &&
+                            (contentImage.status === Image.Error || !panel.imageProviderReady)
                         readonly property bool decodingImage: panel.preview.state === "image" && contentImage.status === Image.Loading
                         readonly property bool showingLoading: (!panel.preview.state && panel.supportsPreview && !panel.mediaPrompt)
                             || panel.preview.state === "loading" || decodingImage
@@ -351,10 +355,11 @@ Rectangle {
                         Layout.fillHeight: true
                         clip: true
                         ColumnLayout {
+                            id: previewStatus
                             anchors.centerIn: parent
                             width: parent.width
                             spacing: Theme.contentPreviewGap
-                            visible: panel.preview.state !== "text" && (panel.preview.state !== "image" || previewBody.decodingImage)
+                            visible: panel.preview.state !== "text" && (panel.preview.state !== "image" || previewBody.decodingImage || previewBody.imageFailed)
                             UiIcon {
                                 visible: !panel.preview.state && !panel.supportsPreview && panel.selectionCount <= 1
                                 Layout.alignment: Qt.AlignHCenter
@@ -401,38 +406,55 @@ Rectangle {
                                 }
                             }
                             Text {
-                                objectName: "contentPreviewStatus"
+                                objectName: previewBody.imageFailed ? "contentPreviewImageError" : "contentPreviewStatus"
                                 Layout.fillWidth: true
                                 text: {
                                     if (panel.selectionCount > 1) return qsTrId("preview.multiple");
+                                    if (previewBody.imageFailed) return qsTrId("preview.imageFailed");
                                     if (panel.preview.message) return panel.preview.message;
                                     if (panel.preview.state === "password") return qsTrId("preview.passwordDescription");
                                     if (panel.preview.state === "cancelled") return qsTrId("preview.cancelled");
-                                    if (panel.supportsPreview) return qsTrId("preview.loading");
+                                    if (panel.supportsPreview) return panel.previewDeferred && !panel.preview.state ? "" : qsTrId("preview.loading");
                                     if (panel.detail.directory) return qsTrId("preview.folder");
                                     if (panel.detail.id) return qsTrId("preview.unsupported");
                                     return qsTrId("ui.3d997d4452fc");
                                 }
                                 textFormat: Text.PlainText
                                 font.pixelSize: Theme.mainPropertySize
-                                color: panel.preview.state === "error"
+                                color: previewBody.imageFailed || (panel.preview.state === "error" && !panel.preview.action)
                                        ? panel.dangerInk
                                        : panel.secondaryInk
                                 horizontalAlignment: Text.AlignHCenter
                                 wrapMode: Text.Wrap
                             }
                             ArchiveAction {
+                                id: recovery
                                 objectName: "contentPreviewRecovery"
-                                readonly property string actionKind: panel.preview.action || ""
+                                readonly property string actionKind: {
+                                    if (!panel.detail.id || panel.selectionCount !== 1 || panel.detail.directory) return "";
+                                    if (previewBody.imageFailed) return "extract";
+                                    if (panel.preview.action) return panel.preview.action;
+                                    if (panel.preview.state === "cancelled") return "retry";
+                                    if (panel.preview.state !== "error" && (panel.preview.state || panel.supportsPreview)) return "";
+                                    return panel.detail.canView ? "view" : "extract";
+                                }
                                 Layout.alignment: Qt.AlignHCenter
-                                visible: panel.previewActive && panel.supportsPreview && actionKind !== ""
-                                enabled: actionKind === "extract" ? panel.canExtract : panel.canPreview
-                                text: actionKind === "continue" ? qsTrId("preview.extendRead")
+                                visible: panel.previewActive && actionKind !== ""
+                                background: Rectangle {
+                                    radius: Theme.mainControlRadius
+                                    border.color: recovery.visualFocus ? Theme.accent : panel.dividerColor
+                                    color: recovery.down ? Theme.controlPressed : recovery.hovered ? Theme.controlHover : Theme.surface
+                                }
+                                enabled: actionKind === "extract" || actionKind === "view" ? panel.canExtract : panel.canPreview
+                                text: actionKind === "view" ? qsTrId("entry.open")
+                                      : actionKind === "continue" ? qsTrId("preview.extendRead")
                                       : actionKind === "retry" ? qsTrId("preview.refresh")
                                       : qsTrId("preview.extract")
                                 onClicked: {
                                     const id = String(panel.detail.id)
-                                    if (actionKind === "continue")
+                                    if (actionKind === "view")
+                                        panel.viewRequested(id)
+                                    else if (actionKind === "continue")
                                         panel.previewContinued(id)
                                     else if (actionKind === "retry")
                                         panel.previewRequested(id)
@@ -483,18 +505,7 @@ Rectangle {
                             fillMode: Image.PreserveAspectFit
                             Accessible.name: panel.detail.name || qsTrId("preview.action")
                         }
-                        Text {
-                            objectName: "contentPreviewImageError"
-                            anchors.fill: parent
-                            visible: panel.preview.state === "image" && (contentImage.status === Image.Error || !panel.imageProviderReady)
-                            text: qsTrId("preview.imageFailed")
-                            textFormat: Text.PlainText
-                            wrapMode: Text.Wrap
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                            color: panel.dangerInk
-                            font.pixelSize: Theme.mainPropertySize
-                        }
+
                     }
                     Item {
                         Layout.alignment: Qt.AlignHCenter

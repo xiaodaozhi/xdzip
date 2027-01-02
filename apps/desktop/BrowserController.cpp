@@ -1001,6 +1001,8 @@ void BrowserController::showRowDetail(int row) {
                 {"attention", item->attention},
                 {"directory", item->directory},
                 {"previewSupported", kind != 0 || textPreviewFallback},
+                {"canView", !nestedArchiveCandidate(*item) &&
+                                builtInEntryKind(*item) != BuiltInEntryKind::Unsupported},
                 {"textPreviewFallback", textPreviewFallback},
                 {"media", kind == ImagePreview::MediaKind},
                 {"id", item->id}};
@@ -1243,7 +1245,61 @@ void BrowserController::activateRow(int row, EntryOpenMode mode) {
     }
     activateEntry(*item, mode);
 }
-void BrowserController::activateEntry(const BrowserRow &item, EntryOpenMode mode) {
+void BrowserController::stepViewer(EntryViewDocument *doc, int direction, int row, bool locating) {
+    if (!doc || doc->m_retired || doc->dirty() || doc->busy() || !doc->contentReady() ||
+        !doc->m_current->load() || m_closing || m_browsingDetached ||
+        (direction != -1 && direction != 1))
+        return;
+    if (m_busy || !m_ready || taskStarting() || archiveMutationPending() ||
+        doc->m_source.session != m_session)
+        return doc->stepUnavailable();
+    if (row < 0) {
+        stopSeeking();
+        locating = doc->m_listRow < 0 || doc->m_listQuery != m_pageQuery;
+        row = locating ? 0 : doc->m_listRow;
+        if (!locating) {
+            const auto *origin = m_model.rowAt(row);
+            if (origin && origin->id != doc->m_source.entry) {
+                locating = true;
+                row = 0;
+            } else
+                row += direction;
+        }
+    }
+    BrowserRow origin;
+    origin.cells.append(doc->filename());
+    const auto kind = builtInEntryKind(origin);
+    while (row >= 0 && row < m_model.rowCount()) {
+        const auto *item = m_model.rowAt(row);
+        if (!item) {
+            if (!m_model.paged())
+                break;
+            fetchPage(locating || direction > 0 ? row : qMax(0, row - 127));
+            m_result.stepping = doc;
+            m_result.stepRow = row;
+            m_result.stepDirection = direction;
+            m_result.locating = locating;
+            return;
+        }
+        if (locating) {
+            if (item->id != doc->m_source.entry) {
+                ++row;
+                continue;
+            }
+            locating = false;
+            doc->m_listRow = row;
+            doc->m_listQuery = m_pageQuery;
+        } else if (item->id != doc->m_source.entry && !nestedArchiveCandidate(*item) &&
+                   kind != BuiltInEntryKind::Unsupported && builtInEntryKind(*item) == kind) {
+            activateEntry(*item, UseBuiltIn, doc);
+            return;
+        }
+        row += direction;
+    }
+    doc->stepUnavailable();
+}
+void BrowserController::activateEntry(const BrowserRow &item, EntryOpenMode mode,
+                                      EntryViewDocument *previous) {
     if (!item.navigable) {
         if (!item.physical || item.directory || taskStarting() || m_closing || !runtimeAvailable())
             return;
@@ -1304,6 +1360,8 @@ void BrowserController::activateEntry(const BrowserRow &item, EntryOpenMode mode
                     document->m_source.entry == item.id &&
                     document->hexOnly() == (mode == UseHex)) {
                     document->raise();
+                    if (previous && document->contentReady())
+                        previous->closeIfClean();
                     return;
                 }
             }
@@ -1326,7 +1384,7 @@ void BrowserController::activateEntry(const BrowserRow &item, EntryOpenMode mode
             view->smallText =
                 known && bytes <= 64 * 1024 && kind == BuiltInEntryKind::Text && mode != UseHex;
         }
-        submitEntryOpen(m_session, item.id, std::move(view));
+        submitEntryOpen(m_session, item.id, std::move(view), {}, {}, nullptr, previous);
         return;
     }
     if (mode != UsePreference)
@@ -3395,8 +3453,10 @@ void BrowserController::clearContentPreview() {
     PreviewImages::remove(m_contentPreview.value("image").toString());
     m_previewAdmissionRetry.stop();
     m_waitingPreview.reset();
-    if (const auto request = std::exchange(m_previewRequest, 0))
+    if (const auto request = std::exchange(m_previewRequest, 0)) {
+        finishCredential(QStringLiteral("preview:") + QString::number(request), false);
         m_connection->cancel(request);
+    }
     m_previewEntry = 0;
     m_previewAttempts = 0;
     m_previewExtended = false;
@@ -3561,6 +3621,10 @@ void BrowserController::receiveContentPreview(const xdzip::reader::Event &event)
             message = qtTrId("preview.unsupported");
         } else {
             message = code.isEmpty() ? qtTrId("preview.failed") : explain(code);
+            if (code == "integrity_error" || code == "invalid_archive")
+                message = qtTrId("preview.damaged");
+            else if (code != "source_changed" && code != "stale_session")
+                action = QStringLiteral("retry");
         }
         m_contentPreview = {{"state", "error"}, {"message", message}, {"action", action}};
     }
@@ -4842,6 +4906,10 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
     if (m_result.kind == RequestKind::ViewportPage) {
         auto activation = std::move(m_result.activation);
         const auto mode = m_result.activationMode;
+        const auto stepping = m_result.stepping;
+        const auto stepRow = m_result.stepRow;
+        const auto stepDirection = m_result.stepDirection;
+        const auto locating = m_result.locating;
         const bool current = m_result.error.isEmpty() && m_result.session == m_session &&
                              m_result.query == m_pageQuery &&
                              m_result.generation == m_pageGeneration &&
@@ -4872,6 +4940,12 @@ void BrowserController::finishRequest(const xdzip::reader::Event &event) {
         m_result = {};
         if (current && activation)
             activateEntry(*activation, mode);
+        else if (stepping) {
+            if (current && m_model.rowAt(stepRow))
+                stepViewer(stepping, stepDirection, stepRow, locating);
+            else
+                stepping->stepUnavailable();
+        }
         if (current && m_seekRemaining)
             QTimer::singleShot(0, this, &BrowserController::advanceSeek);
         emit changed();

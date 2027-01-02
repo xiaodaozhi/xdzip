@@ -54,7 +54,8 @@ OperationField {
         }
     }
     onAccepted: {
-        if (model && text.trim().length && navigate(text)) dismiss();
+        const openFolder = navigate;
+        if (model && text.trim().length && typeof openFolder === "function" && openFolder(text)) dismiss();
         else {
             invalid = true;
             selectAll();

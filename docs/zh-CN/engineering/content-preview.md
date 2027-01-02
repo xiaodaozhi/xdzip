@@ -2,6 +2,8 @@
 
 [English](../../engineering/content-preview.md) | 简体中文 | [繁體中文](../../zh-TW/engineering/content-preview.md) | [日本語](../../ja-JP/engineering/content-preview.md) | [한국어](../../ko-KR/engineering/content-preview.md) | [Français](../../fr-FR/engineering/content-preview.md) | [Deutsch](../../de-DE/engineering/content-preview.md) | [Español](../../es-ES/engineering/content-preview.md) | [Português (Brasil)](../../pt-BR/engineering/content-preview.md) | [Русский](../../ru-RU/engineering/content-preview.md)
 
+属性预览以会话、查询和条目标识为准，连续选择稳定 120 毫秒才发起读取。隐藏属性或进入全文搜索时取消请求，丢弃过期结果。查看器只接收不透明的阅读标识。最多保存 100 条文本记录，清除后旧窗口不得写回旧进度。切换文件只接受相邻方向，由主窗口按当前查询定位。外部编辑写回前再次核对来源版本与副本摘要，提交仍须通过运行时校验。
+
 属性卡可见时，单选支持的文件，选择稳定后自动开始预览。鼠标悬停预览区或键盘聚焦刷新按钮时，右上角会显示刷新图标，可重新加载所选文件。读取或解码失败时，卡片显示相应原因。选中多项时显示多选提示。主窗口与独立属性查看器共用上述交互和现有密码窗口，文件属性可独立查看。
 
 独立查看器在单独的进程中处理文档，每次请求限时 15 秒。PDF 上限为 32 MiB 和 500 页，仅渲染静态页面，不执行脚本或动作。只有查找或查看纯文本时才提取文字。按 UTF-8 计算，Markdown 上限为 1 MiB，CSV、TSV、JSON 和 XML 为 4 MiB。表格最多显示 20,000 条记录。XML 不接受 DTD。

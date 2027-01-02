@@ -151,3 +151,7 @@ Check the default preset and the collapsed summary. Switch folders, queries and 
 - Check rapid typing, IME composition, commit and clearing against the 240 ms delay, Enter, invalid conditions and late replies. Edit and remove quoted, excluded and non-BMP terms and verify the original query and results.
 - Cover duplicate names, multiline text, encodings and multiple hits. Check batches, coverage, cancellation, restart, regex errors and truncation. Exercise matching controls by pointer, keyboard and accessibility and verify each selection.
 - Return from the viewer, containing folder and other tabs. Check criteria, expansion, selected hit, scroll position and stale-source feedback. A closed private session must not restore searches. Apply the main-window scale, theme, wallpaper and screenshot glyph checks.
+
+## Viewer navigation, reading history and external edits
+
+Switch rapidly between duplicate names in filtered, sorted results. Check final preview, cursor, wrapping, private history clearing and draft protection. Verify actual size, fit width, reset and reading anchors in image, PDF and document views. Exercise copy-only, source-only and simultaneous changes. The latter two must block updates.

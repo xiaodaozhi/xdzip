@@ -3,6 +3,7 @@
 #include "EditorLatency.h"
 #include "NativeDialogPolicy.h"
 #include "PrivateCache.h"
+#include "TaskBook.h"
 #include "UiBackground.h"
 #include "ViewerProcesses.h"
 #include "xdzip-qt-bridge/src/lib.rs.h"
@@ -29,7 +30,7 @@ void BrowserController::presentEntry(EntryViewDocument *document) {
 bool BrowserController::submitEntryOpen(const QString &session, const QString &entry,
                                         std::optional<EntryViewDocument::Source> view,
                                         const QString &identity, std::optional<NestedFile> nested,
-                                        EntryViewDocument *page) {
+                                        EntryViewDocument *page, EntryViewDocument *previous) {
     if (!m_ready || m_closing || m_browsingDetached || m_busy || taskStarting() ||
         archiveMutationPending() || session != m_session || !entry.toULongLong())
         return false;
@@ -41,6 +42,22 @@ bool BrowserController::submitEntryOpen(const QString &session, const QString &e
         xdzip::traceEditorStage(u"open.prepare.begin");
     if (view) {
         document = new EntryViewDocument(this, std::move(*view));
+        document->m_listQuery = m_pageQuery;
+        for (const auto row : m_model.cachedRows()) {
+            if (m_model.rowAt(row)->id == entry) {
+                document->m_listRow = row;
+                break;
+            }
+        }
+        if (previous)
+            connect(
+                document, &EntryViewDocument::ready, previous,
+                [this, next = document.data(), previous](bool internal) {
+                    if (internal && next->contentReady() && next->m_listQuery == m_pageQuery &&
+                        next->m_source.session == m_session && !m_closing && !m_browsingDetached)
+                        previous->closeIfClean();
+                },
+                Qt::SingleShotConnection);
         if (!overlap)
             presentEntry(document);
         if (!document || !document->m_current->load())
@@ -275,7 +292,7 @@ bool BrowserController::finishEntryOpen(quint64 task, const QString &path, QStri
     document->m_file = document->m_originalFile = path;
     document->m_archivePaths = std::move(paths);
     document->m_archiveIdentities = std::move(identities);
-    document->identifyComic();
+    document->identifyReadingSource();
     if (document->m_auxiliary) {
         m_tasks[task].remove("openPath");
         m_tasks[task].insert("openAccepted", true);
@@ -338,9 +355,18 @@ static QString externalFingerprint(const QString &path) {
         xdzip::reader::external_digest(rust::Str(encoded.constData(), encoded.size()));
     return QString::fromLatin1(digest.data(), qsizetype(digest.size()));
 }
+static QStringList externalStamps(const QStringList &paths) {
+    QStringList result;
+    for (const auto &path : paths)
+        result.append(TaskBook::stamp(path));
+    return result;
+}
 void BrowserController::watchExternal(quint64 task, ExternalCopy copy) {
     const auto path = copy.path;
     m_preparingExternal.insert(task);
+    copy.stamps = externalStamps(copy.paths);
+    if (copy.session == m_session && copy.paths.size() == 1 && !m_openStamp.isEmpty())
+        copy.stamps[0] = m_openStamp;
     // Establish the baseline before the associated application can change the copy.
     xdzip::runForUi(
         this, [path] { return externalFingerprint(path); },
@@ -360,6 +386,8 @@ void BrowserController::watchExternal(quint64 task, ExternalCopy copy) {
                 // Editors may replace the directory entry and invalidate the file watch.
                 watcher->addPath(QFileInfo(path).absolutePath());
                 watcher->addPath(path);
+                watcher->addPaths(copy.paths);
+                timer->start();
                 auto schedule = [timer] { timer->start(); };
                 connect(watcher, &QFileSystemWatcher::fileChanged, timer, schedule);
                 connect(watcher, &QFileSystemWatcher::directoryChanged, timer, schedule);
@@ -394,12 +422,22 @@ void BrowserController::checkExternal(const QString &path, QFileSystemWatcher *w
             }
             if (!hash.isEmpty() && !watcher->files().contains(path))
                 watcher->addPath(path);
-            if (hash == it->current)
+            const auto stamps = externalStamps(it->paths);
+            bool changedSource = stamps != it->stamps;
+            for (int i = 0; i < stamps.size(); ++i) {
+                if (!stamps[i].startsWith(it->identities[i] + ":"))
+                    changedSource = true;
+                if (!stamps[i].isEmpty() && !watcher->files().contains(it->paths[i]))
+                    watcher->addPath(it->paths[i]);
+            }
+            if (hash == it->current && it->sourceChanged == changedSource)
                 return;
+            it->sourceChanged = changedSource;
             it->current = hash;
-            it->token = hash.isEmpty() || hash == it->saved
-                            ? QString{}
-                            : QUuid::createUuid().toString(QUuid::WithoutBraces);
+            it->token =
+                hash.isEmpty() || ((!changedSource || it->acknowledged) && hash == it->saved)
+                    ? QString{}
+                    : QUuid::createUuid().toString(QUuid::WithoutBraces);
             emit externalChangeChanged();
         });
 }
@@ -408,6 +446,8 @@ QVariantMap BrowserController::externalChange() const {
         if (!copy.token.isEmpty() && !copy.writing)
             return {{"token", copy.token},
                     {"external", true},
+                    {"sourceChanged", copy.sourceChanged},
+                    {"copyChanged", copy.current != copy.saved},
                     {"name", copy.label},
                     {"session", copy.session},
                     {"path", copy.path}};
@@ -423,6 +463,9 @@ bool BrowserController::resolveExternal(const QString &token, int action, QWindo
         return false;
     const auto copy = it.value();
     if (action == 0) {
+        // Ignoring a revision also dismisses source-only notifications for that
+        // revision. A later editor save still compares against the original version.
+        it->acknowledged = true;
         it->saved = copy.current;
         it->token.clear();
         emit externalChangeChanged();
@@ -436,8 +479,11 @@ bool BrowserController::resolveExternal(const QString &token, int action, QWindo
     request.taskSession = command.session;
     request.externalWrite = copy.path;
     if (action == 1) {
-        if (!canWriteEntry(copy.session))
+        if (copy.sourceChanged || copy.current == copy.saved || !canWriteEntry(copy.session) ||
+            externalStamps(copy.paths) != copy.stamps) {
+            it->debounce->start();
             return false;
+        }
         command.kind = xdzip::reader::CommandKind::ReplaceEntryText;
         command.offset = copy.entry.toULongLong();
         command.path = copy.path.toStdString();
@@ -481,7 +527,8 @@ bool BrowserController::resolveExternal(const QString &token, int action, QWindo
             if (m_closing)
                 return;
             if (hash != copy.current || m_busy || archiveMutationPending() ||
-                (action == 1 && !canWriteEntry(copy.session))) {
+                (action == 1 &&
+                 (!canWriteEntry(copy.session) || externalStamps(copy.paths) != copy.stamps))) {
                 externalFinished(copy.path, false, 0, {});
                 return;
             }
@@ -502,10 +549,13 @@ void BrowserController::externalFinished(const QString &path, bool success, quin
         return;
     it->writing = false;
     if (success) {
+        it->acknowledged = true;
         it->saved = it->submitted;
         if (replacement && !identity.isEmpty() && m_parents.isEmpty()) {
             it->entry = QString::number(replacement);
             it->identities[0] = identity;
+            it->stamps = externalStamps(it->paths);
+            it->sourceChanged = false;
             it->session.clear();
         }
     } else {

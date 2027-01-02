@@ -387,7 +387,7 @@ Item {
         inspectorVisible && visibility !== Window.Hidden && visibility !== Window.Minimized
     readonly property bool separatePreviewVisible: visible && !sessionClosed && !welcomeVisible &&
         inspectorWindow.visible && inspectorWindow.visibility !== Window.Minimized
-    readonly property bool contentPreviewVisible: inlinePreviewVisible || separatePreviewVisible
+    readonly property bool contentPreviewVisible: !discovery.visible && (inlinePreviewVisible || separatePreviewVisible)
     readonly property var previewSelectionEntries: contentPreviewVisible && reader.selectedCount > 1 ? reader.previewSelectionEntries : []
     onContentPreviewVisibleChanged: if (!contentPreviewVisible) reader.hideContentPreview()
     Timer {
@@ -396,13 +396,18 @@ Item {
         readonly property string entry: String(reader.detail.id || "")
         property string deferredEntry: ""
         interval: 120
-        running: root.contentPreviewVisible && reader.canPreview && !reader.detail.media && !reader.contentPreview.state &&
-            !entryMenu.visible
-        onEntryChanged: {
-            if (entry !== deferredEntry) deferredEntry = "";
-            if (running) restart();
+        readonly property string target: root.contentPreviewVisible && reader.canPreview && !reader.detail.media &&
+                                         !reader.contentPreview.state && !entryMenu.visible && entry
+                                         ? JSON.stringify([reader.sessionId, reader.queryToken, entry]) : ""
+        property string pending: ""
+        onEntryChanged: if (entry !== deferredEntry) deferredEntry = ""
+        onTargetChanged: {
+            stop();
+            pending = target;
+            if (pending) restart();
         }
         onTriggered: {
+            if (!pending || target !== pending) return;
             reader.requestPreview(entry);
             deferredEntry = "";
         }
@@ -565,7 +570,7 @@ Item {
     readonly property bool gridMode: viewMode === "grid"
     readonly property var entryView: gridMode ? grid : table
     readonly property int viewColumns: gridMode && grid ? Math.max(1, Math.floor(grid.width / grid.cellWidth)) : 1
-    readonly property real viewStride: Math.max(1, (gridMode ? grid?.cellHeight : table?.scaledRowHeight) || 1)
+    readonly property real viewStride: Math.max(1, (gridMode ? grid?.cellHeight : workspace?.fileRowHeight) || 1)
     readonly property real viewOffset: entryView ? Math.max(0, entryView.contentY - entryView.originY) / viewStride : 0
     readonly property int firstVisible: Math.floor(viewOffset) * viewColumns
     readonly property int lastVisible: Math.ceil(viewOffset + (entryView?.height ?? 0) / viewStride) * viewColumns - 1
@@ -1123,7 +1128,7 @@ Item {
             detail: reader.detail
             preview: reader.contentPreview
             previewActive: root.separatePreviewVisible
-            previewDeferred: !!previewDelay.deferredEntry
+            previewDeferred: previewDelay.running || !!previewDelay.deferredEntry
             canPreview: reader.canPreview
             onFontRequested: (id, sample, pixels, dark) => reader.requestFontSample(id, sample, pixels, dark)
             onPreviewRequested: id => reader.requestPreview(id)
@@ -1134,6 +1139,7 @@ Item {
             sizeFormatter: root.formatSize
             iconForFile: root.fileIcon
             canExtract: reader.ready && !reader.browsingBusy
+            onViewRequested: id => reader.openContextEntry(reader.sessionId, id, BrowserController.UseBuiltIn)
             onExtractRequested: id => reader.prepareExtraction(false, [id])
             onCloseRequested: inspectorWindow.close()
         }
@@ -1922,6 +1928,7 @@ Item {
         component ArchiveWorkspaceContent: RowLayout {
             property alias fileArea: filePane
             property alias archiveTable: table
+        readonly property real fileRowHeight: table.scaledRowHeight
             property alias archiveGrid: grid
             property alias archiveTree: directoryTree
             property alias workspaceCompanion: companion
@@ -3102,6 +3109,7 @@ Item {
                                     fillMode: Image.PreserveAspectFit
                                 }
                                 Text {
+                                    id: gridNameText
                                     objectName: "gridEntryName-" + gridEntry.index
                                     Layout.fillWidth: true
                                     text: gridEntry.display
@@ -3113,7 +3121,7 @@ Item {
                                     elide: gridEntry.isDirectory ? Text.ElideMiddle : Text.ElideLeft
                                     CommandTooltip {
                                         userData: true
-                                        requested: parent.truncated && gridHover.hovered
+                                        requested: gridNameText.truncated && gridHover.hovered
                                         text: gridEntry.display
                                     }
                                 }
@@ -3284,7 +3292,7 @@ Item {
                 detail: reader.detail
                 preview: reader.contentPreview
                 previewActive: root.inlinePreviewVisible
-                previewDeferred: !!previewDelay.deferredEntry
+                previewDeferred: previewDelay.running || !!previewDelay.deferredEntry
                 canPreview: reader.canPreview
                 onFontRequested: (id, sample, pixels, dark) => reader.requestFontSample(id, sample, pixels, dark)
                 onPreviewRequested: id => reader.requestPreview(id)
@@ -3295,6 +3303,7 @@ Item {
                 sizeFormatter: root.formatSize
                 iconForFile: root.fileIcon
                 canExtract: reader.ready && !reader.browsingBusy
+                onViewRequested: id => reader.openContextEntry(reader.sessionId, id, BrowserController.UseBuiltIn)
                 onExtractRequested: id => reader.prepareExtraction(false, [id])
                 onCloseRequested: root.inspectorRequested = false
                 ArchiveGlass {

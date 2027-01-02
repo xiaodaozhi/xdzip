@@ -792,6 +792,146 @@ class BrowserTest : public BrowserRequestTests {
         QCOMPARE(systemPaths.size(), 2);
     }
 
+    void listViewerReadingAndDraft() {
+        QTemporaryDir fixture;
+        QVERIFY(fixture.isValid());
+        test_environment::ScopedVariable settingsPath("XDZIP_SETTINGS_PATH",
+                                                      fixture.filePath("settings.ini"));
+        const auto path = fixture.filePath("list.zip");
+        QVERIFY(QFile::copy(QStringLiteral(XDZIP_FIXTURES "/normal.zip"), path));
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *reader = window->findChild<BrowserController *>();
+        QVERIFY(reader);
+        reader->m_temporaryCacheOverride = fixture.filePath("private-cache");
+        reader->openPath(path);
+        QTRY_VERIFY(reader->ready() && !reader->busy());
+        reader->search("notes");
+        QTRY_VERIFY(!reader->busy() && reader->entries()->rowCount() == 2);
+        reader->sortByColumn(1);
+        QTRY_VERIFY(!reader->busy());
+        const auto query = reader->queryToken();
+        reader->selectOnlyRow(0);
+        reader->selectOnlyRow(1);
+        reader->selectOnlyRow(0);
+        QTRY_COMPARE(reader->contentPreview().value("state").toString(), "text");
+        const auto first = reader->contentPreview().value("text").toString();
+        reader->hideContentPreview();
+        QVERIFY(reader->contentPreview().isEmpty());
+        QSignalSpy opened(reader, &BrowserController::entryViewReady);
+        reader->activateRow(0, BrowserController::UseBuiltIn);
+        QTRY_COMPARE(opened.size(), 1);
+        auto *doc = reader->entryDocuments().first();
+        QCOMPARE(doc->text(), first);
+        QVERIFY(!doc->rememberText());
+        QVERIFY(doc->textPreference(true, false));
+        auto *viewer = window->findChild<QQuickWindow *>("entryViewerWindow");
+        QVERIFY(viewer);
+        auto *editor = findVisual(viewer->contentItem(), "entryTextEditor");
+        QVERIFY(editor);
+        QCoreApplication::processEvents();
+        viewer->setProperty("wrapText", false);
+        editor->setProperty("cursorPosition", 2);
+        doc->setDirty(true);
+        QVERIFY(doc->dirty());
+        doc->stepFile(1);
+        QVERIFY(doc->dirty() && !reader->busy());
+        doc->setDirty(false);
+        QTest::keyClick(viewer, Qt::Key_Right, Qt::AltModifier);
+        QTRY_COMPARE(opened.size(), 2);
+        QTRY_COMPARE(reader->entryDocuments().size(), 1);
+        doc = reader->entryDocuments().first();
+        QVERIFY(doc->text() != first);
+        QVERIFY(doc->resumeText().isEmpty());
+        doc->stepFile(1);
+        QCOMPARE(doc->message(), qtTrId("viewer.noNeighbor"));
+        doc->stepFile(-1);
+        QTRY_COMPARE(opened.size(), 3);
+        QTRY_COMPARE(reader->entryDocuments().size(), 1);
+        doc = reader->entryDocuments().first();
+        QCOMPARE(doc->text(), first);
+        QCOMPARE(reader->queryToken(), query);
+        QVERIFY(reader->m_model.isSelected(0));
+        viewer = window->findChild<QQuickWindow *>("entryViewerWindow");
+        QVERIFY(viewer);
+        editor = findVisual(viewer->contentItem(), "entryTextEditor");
+        QVERIFY(editor);
+        QTRY_COMPARE(editor->property("cursorPosition").toInt(), 2);
+        QVERIFY(!viewer->property("wrapText").toBool());
+        QVERIFY(doc->textPreference(false, true));
+        doc->saveText(1, 0, 0., true);
+        QVERIFY(doc->resumeText().isEmpty());
+        QSettings prefs(fixture.filePath("settings.ini"), QSettings::IniFormat);
+        prefs.setValue("privacy/enabled", true);
+        prefs.sync();
+        doc->saveText(1, 0, 0., true);
+        QVERIFY(!doc->textPreference(true, false));
+        QSettings records(fixture.filePath("reading.ini"), QSettings::IniFormat);
+        QVERIFY(records.value("texts/order").toStringList().isEmpty());
+        viewer->close();
+    }
+    void externalSourceConflict() {
+        QTemporaryDir fixture;
+        QVERIFY(fixture.isValid());
+        const auto path = fixture.filePath("edit.zip");
+        QVERIFY(QFile::copy(QStringLiteral(XDZIP_FIXTURES "/visual-main.zip"), path));
+        QVERIFY(QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner));
+        test_environment::ScopedVariable settingsPath("XDZIP_SETTINGS_PATH",
+                                                      fixture.filePath("settings.ini"));
+        QQmlApplicationEngine engine;
+        engine.load(QUrl("qrc:/xdzip/ui/Browser.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *controller = window->findChild<BrowserController *>();
+        QVERIFY(controller);
+        auto &reader = *controller;
+        reader.m_temporaryCacheOverride = fixture.filePath("private-cache");
+        QString temp;
+        reader.m_fileOpener = [&](const QUrl &url) {
+            temp = url.toLocalFile();
+            return true;
+        };
+        reader.openPath(path);
+        QTRY_VERIFY(reader.ready() && !reader.busy());
+        for (int row : reader.m_model.cachedRows()) {
+            const auto *item = reader.m_model.rowAt(row);
+            if (item->path.endsWith(".txt")) {
+                reader.openContextEntry(reader.sessionId(), item->id,
+                                        BrowserController::UseAssociation);
+                break;
+            }
+        }
+        QTRY_VERIFY(!temp.isEmpty() && !reader.busy());
+        QFile archive(path);
+        QVERIFY(archive.open(QIODevice::Append));
+        QCOMPARE(archive.write("changed"), 7);
+        archive.close();
+        const auto size = archive.size();
+        QTRY_VERIFY(reader.externalChange().value("sourceChanged").toBool());
+        QVERIFY(!reader.externalChange().value("copyChanged").toBool());
+        const auto token = reader.externalChange().value("token").toString();
+        QFile draft(temp);
+        QVERIFY(draft.open(QIODevice::Append));
+        QCOMPARE(draft.write("draft"), 5);
+        draft.close();
+        QTRY_VERIFY(reader.externalChange().value("copyChanged").toBool());
+        QVERIFY(reader.externalChange().value("sourceChanged").toBool());
+        QVERIFY(!reader.resolveExternal(token, 1, nullptr));
+        QVERIFY(
+            !reader.resolveExternal(reader.externalChange().value("token").toString(), 1, nullptr));
+        QCOMPARE(archive.size(), size);
+        auto *dialog = sessionDialog(window, "archiveEntryEditWindow");
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->isVisible() && !dialog->property("canWrite").toBool() &&
+                    dialog->property("token") == reader.externalChange().value("token"));
+        auto *update = findVisual(dialog->contentItem(), "archiveEntryEditConfirm");
+        QVERIFY(update && !update->isVisible());
+        if (const auto audit = qEnvironmentVariable("XDZIP_ENTRY_EDIT_AUDIT"); !audit.isEmpty())
+            QVERIFY(visual_audit::save(dialog, audit, "external-both"));
+        dialog->close();
+    }
     void imageSequenceAndComicReader() {
         QTemporaryDir fixture;
         QVERIFY(fixture.isValid());
@@ -4469,7 +4609,9 @@ class BrowserTest : public BrowserRequestTests {
     }
     void contentPreviewRecoveryNativeLayouts() {
         const auto directory = qEnvironmentVariable("XDZIP_PREVIEW_RECOVERY_AUDIT");
-        if (!nativeSystemPointer() || directory.isEmpty())
+        const bool offscreen = QGuiApplication::platformName() == "offscreen" &&
+                               qEnvironmentVariableIsSet("XDZIP_OFFSCREEN_PREVIEW_CHECK");
+        if ((!nativeSystemPointer() && !offscreen) || directory.isEmpty())
             QSKIP("Opt-in native preview recovery layout evidence");
         QVERIFY(QDir().mkpath(directory));
         const auto restoreLanguage = qScopeGuard([] { initializeUiText("zh-CN"); });
@@ -27113,6 +27255,21 @@ QtObject {
             QTRY_VERIFY_WITH_TIMEOUT(findVisual(panel, "documentPage") != nullptr, 5000);
         } else
             QVERIFY(model->count() >= 4);
+        if (scale == 1.0 && language == "zh-CN") {
+            viewer->requestActivate();
+            QTRY_VERIFY(viewer->isActive());
+            QTest::keyClick(viewer, Qt::Key_Equal, Qt::ControlModifier);
+            QTRY_COMPARE(panel->property("zoom").toDouble(), 1.25);
+            QTest::keyClick(viewer, Qt::Key_1, Qt::ControlModifier);
+            QTRY_COMPARE(panel->property("zoom").toDouble(), 1.);
+            QCOMPARE(panel->property("actualPaper").toBool(), suffix == "pdf");
+            QTest::keyClick(viewer, Qt::Key_2, Qt::ControlModifier);
+            QTRY_VERIFY(!panel->property("actualPaper").toBool());
+            QCOMPARE(panel->property("fitColumns").toBool(), suffix == "csv" || suffix == "tsv");
+            QTest::keyClick(viewer, Qt::Key_0, Qt::ControlModifier);
+            QTRY_VERIFY(!panel->property("fitColumns").toBool());
+            QCOMPARE(panel->property("pageIndex").toInt(), 0);
+        }
         if ((scale == 1.0 || suffix == "pdf") &&
             !qEnvironmentVariable("XDZIP_DOC_AUDIT").isEmpty()) {
             auto dir = qEnvironmentVariable("XDZIP_DOC_AUDIT");
@@ -27684,6 +27841,8 @@ QtObject {
         QCOMPARE(changed.write("new content"), 11);
         changed.close();
         QTRY_VERIFY(dialog->isVisible() && dialog->property("external").toBool());
+        QVERIFY(controller->externalChange().value("copyChanged").toBool());
+        QVERIFY(!controller->externalChange().value("sourceChanged").toBool());
         const auto capture = qEnvironmentVariable("XDZIP_ENTRY_EDIT_AUDIT");
         if (!capture.isEmpty())
             QVERIFY(visual_audit::save(dialog, capture,
